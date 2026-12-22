@@ -17,6 +17,7 @@
             --status-planned: #64B5F6;
             --status-progress: #FFA726;
             --status-testing: #9CCC65;
+            --status-done: #26C6DA;
         }
 
         body {
@@ -73,16 +74,32 @@
             position: relative;
         }
 
-        .progress-bar {
-            height: 100%;
-            background: linear-gradient(90deg, var(--accent-primary), var(--accent-hover));
-            transition: width 0.5s ease;
+        .progress-bar-container {
             display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            padding-right: 1rem;
-            color: white;
-            font-weight: 600;
+        }
+
+        .progress-segment {
+            transition: width 0.5s ease;
+            box-shadow: inset -2px 0 var(--bg-secondary);
+        }
+
+        .progress-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem 1.4rem;
+            margin: 1rem 0 0;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        .progress-legend span::before {
+            content: '';
+            display: inline-block;
+            width: 0.75rem;
+            height: 0.75rem;
+            margin-right: 0.45rem;
+            border-radius: 3px;
+            background: var(--dot);
         }
 
         .roadmap-section {
@@ -161,6 +178,12 @@
             border: 1px solid var(--status-testing);
         }
 
+        .status-done {
+            background: rgba(38, 198, 218, 0.2);
+            color: var(--status-done);
+            border: 1px solid var(--status-done);
+        }
+
         .contribution-section {
             background: var(--bg-secondary);
             padding: 2rem;
@@ -177,7 +200,7 @@
         .github-link {
             display: inline-block;
             background: var(--accent-primary);
-            color: white;
+            color: #07111f;
             padding: 0.75rem 2rem;
             border-radius: 4px;
             text-decoration: none;
@@ -233,10 +256,9 @@
         </div>
 
         <div class="progress-section">
-            <h2>Overall Development Progress</h2>
-            <div class="progress-bar-container">
-                <div class="progress-bar" id="progress-bar"></div>
-            </div>
+            <h2 id="progress-title">Overall Development Progress</h2>
+            <div class="progress-bar-container" id="progress-bar" role="img"></div>
+            <div class="progress-legend" id="progress-legend"></div>
         </div>
 
         <div id="roadmap-container"></div>
@@ -244,8 +266,7 @@
         <div class="contribution-section">
             <h3>Want to Contribute?</h3>
             <p>This is an open-source project! If you'd like to contribute tools, content, or suggestions, visit our GitHub repository.</p>
-            <a\1 rel="noopener"
->Visit GitHub Repository</a>
+            <a href="https://github.com/Mighty-Raindeer/Mighty-Raindeer.github.io" class="github-link" target="_blank" rel="noopener">Visit GitHub Repository</a>
         </div>
     </div>
 
@@ -255,42 +276,57 @@
         // ============================================
         
         const roadmapData = {
-            progress: 40, // Overall progress percentage (0-100)
-            
+            // The progress bar is counted from the statuses below. Wishlist items are left out of it.
+            // Status options: "planned", "progress", "testing", "done"
             sections: [
+                {
+                    title: "Done",
+                    features: [
+                        {
+                            name: "Interactive 3D Diagrams",
+                            description: "Linac, klystron and magnetron, treatment techniques, Winston-Lutz, electron SSD, brachytherapy and shielding, rebuilt as 3D models you can drive",
+                            status: "done"
+                        },
+                        {
+                            name: "DVH Analysis Tool",
+                            description: "Dose-volume histograms from computed 3D-CRT, IMRT and VMAT plans, linked to the dose slice, with statistics and constraints",
+                            status: "done"
+                        },
+                        {
+                            name: "Electron Cutout Factors",
+                            description: "Draw a cutout and estimate its output factor by sector integration over published measurements, with the dmax and depth dose shift and a 3D view of the scatter",
+                            status: "done"
+                        },
+                        {
+                            name: "MLC QA Module",
+                            description: "Simulated picket fence where you put in leaf errors, measure every leaf from the image, judge it against MPPG 8.b or TG-142, and hunt for hidden faults, with a 3D leaf bank",
+                            status: "done"
+                        },
+                        {
+                            name: "VMAT Optimization Visualizer",
+                            description: "Set target and organ objectives, watch the dose, DVH and cost change at every iteration, compare plans, and play the leaf openings, monitor units and gantry speed in 3D",
+                            status: "done"
+                        }
+                    ]
+                },
                 {
                     title: "Current Tasks",
                     features: [
                         {
-                            name: "DVH Analysis Tool",
-                            description: "Interactive dose-volume histogram analyzer for treatment plan evaluation",
-                            status: "progress" // Options: "planned", "progress", "testing"
-                        },
-                        {
                             name: "TG-51 Calculator",
-                            description: "Reference dosimetry calculator following AAPM TG-51 protocol",
+                            description: "Reference dosimetry calculator following AAPM TG-51 protocol. Built, now being checked against the published protocol",
                             status: "testing"
                         },
                         {
-                            name: "Electron Cutout Factors",
-                            description: "Calculator and visualization for electron beam cutout factor determination",
-                            status: "progress"
-                        },
-                        {
-                            name: "MLC QA Module",
-                            description: "Multi-leaf collimator quality assurance tracking and analysis tool",
-                            status: "planned"
+                            name: "Radiobiology Calculator",
+                            description: "Interactive calculator for BED, EQD2, α/β ratios, and organ tolerance doses. Built, now being checked against published values",
+                            status: "testing"
                         }
                     ]
                 },
                 {
                     title: "Planned",
                     features: [
-                        {
-                            name: "Radiobiology Calculator",
-                            description: "Interactive calculator for BED, EQD2, α/β ratios, and organ tolerance doses",
-                            status: "testing"
-                        },
                         {
                             name: "IMRT QA Module",
                             description: "Comprehensive IMRT quality assurance analysis and gamma evaluation tools",
@@ -307,11 +343,6 @@
                             status: "planned"
                         },
                         {
-                            name: "VMAT Optimization Visualizer",
-                            description: "Educational tool showing VMAT arc optimization principles and techniques",
-                            status: "planned"
-                        },
-                        {
                             name: "Regulatory Standards Guide",
                             description: "Comprehensive reference for AAPM, ACR, and regulatory compliance requirements",
                             status: "planned"
@@ -320,6 +351,7 @@
                 },
                 {
                     title: "Wishlist",
+                    wishlist: true,
                     features: [
                         {
                             name: "Video Tutorials",
@@ -352,10 +384,24 @@
 
         // Render the roadmap (don't edit below unless you want to change styling/structure)
         function renderRoadmap() {
-            // Update progress bar
-            const progressBar = document.getElementById('progress-bar');
-            progressBar.style.width = `${roadmapData.progress}%`;
-            progressBar.textContent = `${roadmapData.progress}%`;
+            // Progress bar: one segment per status, sized by how many items have it
+            const LABELS = { done: 'Done', testing: 'Testing', progress: 'In Progress', planned: 'Planned' };
+            const counted = roadmapData.sections.filter(s => !s.wishlist).flatMap(s => s.features);
+            const bar = document.getElementById('progress-bar'), legend = document.getElementById('progress-legend');
+            const tally = Object.keys(LABELS).map(key => ({ key, n: counted.filter(f => f.status === key).length })).filter(t => t.n);
+            document.getElementById('progress-title').textContent = `${tally.find(t => t.key === 'done')?.n || 0} of ${counted.length} roadmap items done`;
+            bar.setAttribute('aria-label', tally.map(t => `${t.n} ${LABELS[t.key].toLowerCase()}`).join(', '));
+            tally.forEach(({ key, n }) => {
+                const segment = document.createElement('div');
+                segment.className = 'progress-segment';
+                segment.style.width = `${n / counted.length * 100}%`;
+                segment.style.background = `var(--status-${key})`;
+                bar.appendChild(segment);
+                const item = document.createElement('span');
+                item.style.setProperty('--dot', `var(--status-${key})`);
+                item.textContent = `${n} ${LABELS[key].toLowerCase()}`;
+                legend.appendChild(item);
+            });
 
             // Render sections
             const container = document.getElementById('roadmap-container');
@@ -392,8 +438,7 @@
 
                     const badge = document.createElement('div');
                     badge.className = `status-badge status-${feature.status}`;
-                    badge.textContent = feature.status === 'progress' ? 'In Progress' : 
-                                       feature.status === 'testing' ? 'Testing' : 'Planned';
+                    badge.textContent = LABELS[feature.status];
 
                     featureItem.appendChild(content);
                     featureItem.appendChild(badge);

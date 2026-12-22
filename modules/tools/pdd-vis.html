@@ -352,14 +352,10 @@ async function toggleCurve(event) {
     
     <style>
         .disclaimer-footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
+            margin-top: 30px;
             background: var(--bg-secondary);
             border-top: 1px solid var(--border-color);
             padding: 10px 20px;
-            z-index: 1000;
         }
     
         .disclaimer-content {
@@ -387,10 +383,6 @@ async function toggleCurve(event) {
             opacity: 0.7;
         }
     
-        /* Adjust main content to account for footer */
-        .container {
-            margin-bottom: 100px; /* Adjust based on footer height */
-        }
     
         @media (max-width: 768px) {
             .disclaimer-footer {
