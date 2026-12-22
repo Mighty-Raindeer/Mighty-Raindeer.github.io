@@ -215,7 +215,7 @@
 
             <div class="equation-display">
                 <h3>Shielding Equation:</h3>
-                <p><strong>I = I₀ × (d₀/d)² × 10^(−x/TVL)</strong></p>
+                <p><strong>I = I₀ × (d₀/d)² × 10<sup>−n</sup></strong><br><strong>n = 1 + (x − TVL₁)/TVLₑ</strong></p>
                 <p style="font-size: 0.85em; margin-top: 10px;">Where:</p>
                 <ul style="font-size: 0.85em;">
                     <li><strong>I</strong> = Transmitted dose rate</li>
@@ -223,21 +223,26 @@
                     <li><strong>d₀</strong> = Reference distance (1 m)</li>
                     <li><strong>d</strong> = Distance from source</li>
                     <li><strong>x</strong> = Shield thickness</li>
-                    <li><strong>TVL</strong> = Tenth-Value Layer (broad-beam, NCRP 151)</li>
+                    <li><strong>n</strong> = Number of tenth-value layers (x/TVL₁ if x is less than TVL₁)</li>
+                    <li><strong>TVL₁, TVLₑ</strong> = First and later tenth-value layers (broad beam)</li>
                 </ul>
                 <p style="font-size: 0.8em; margin-top: 10px; color: var(--text-secondary);">
-                    Note: TVL-based (10<sup>−x/TVL</sup>) and exponential (e<sup>−μx</sup>) forms are
-                    equivalent, related by TVL = ln(10)/μ ≈ 2.303/μ. They are alternatives — not multiplied
-                    together. Broad-beam TVLs already incorporate the build-up factor, so no separate
-                    build-up term is applied here.
+                    Why two values: scatter builds up in the first layer of concrete or steel, so that layer
+                    must be thicker. In lead, Ir-192 loses its low-energy photons first, so later layers must
+                    be thicker. For the MV and proton beams this page uses one value for every layer. Broad-beam
+                    TVLs already include build-up, so no separate term is applied. In later layers the
+                    exponential form e<sup>−μx</sup> is the same thing, with μ = ln(10)/TVLₑ.
                 </p>
             </div>
 
             <div class="info-box">
                 <strong>Reference Standards:</strong><br>
-                • NCRP Report 151 (Megavoltage)<br>
-                • NCRP Report 147 (Brachytherapy)<br>
-                • AAPM Task Group Reports
+                • Ir-192 and Co-60: <a href="https://doi.org/10.1118/1.2986153" style="color: inherit;">Papagiannis et al., Med Phys 2008</a>,
+                <a href="https://www.uv.es/fballest/RadProt/inicial.htm" style="color: inherit;">data online</a>.
+                Against their curves, this two-layer rule gives a transmission at most about 20% too low, for thin
+                barriers. It can be about 30% too high for thick ones, and 2× too high for Ir-192 in thick lead.<br>
+                • Borated concrete with Ir-192 or Co-60: scaled from ordinary concrete by density.<br>
+                • Megavoltage photons: NCRP Report 151
             </div>
 
             <div class="results">
@@ -279,26 +284,28 @@
     </div>
 
     <script>
-        // Shielding data based on NCRP 151, NCRP 147, and AAPM reports
+        // Tenth-value layers in cm: one number for every layer, or [first layer, each later layer]
         const shieldingData = {
+            // Ir-192 and Co-60: first and later TVLs from Monte Carlo transmission curves, Papagiannis et al.,
+            // Med Phys 2008;35:4898, rounded up. Borated concrete: ordinary concrete scaled by density (2.35/2.5).
             ir192: {
                 name: 'Ir-192',
                 energy: '0.38 MeV',
                 tvl: {
-                    concrete: 11.0,    // cm - NCRP 147
-                    'borated-concrete': 10.0,
-                    steel: 4.0,        // cm - calculated from HVL
-                    lead: 0.6          // cm - NCRP 147
+                    concrete: [18.0, 13.9],
+                    'borated-concrete': [17.0, 13.1],
+                    steel: [4.86, 4.12],
+                    lead: [1.12, 1.93]
                 }
             },
             co60: {
                 name: 'Co-60',
                 energy: '1.17-1.33 MeV',
                 tvl: {
-                    concrete: 21.0,    // cm - NCRP 147
-                    'borated-concrete': 19.5,
-                    steel: 7.0,        // cm
-                    lead: 4.5          // cm - from literature
+                    concrete: [27.7, 21.1],
+                    'borated-concrete': [26.1, 19.8],
+                    steel: [8.36, 6.51],
+                    lead: [4.58, 3.97]
                 }
             },
             '6mv': {
@@ -336,7 +343,13 @@
         let attenuationChart = null;
 
         function getTVL(sourceType, material) {
-            return shieldingData[sourceType].tvl[material];
+            const v = shieldingData[sourceType].tvl[material];
+            return Array.isArray(v) ? { first: v[0], later: v[1] } : { first: v, later: v };
+        }
+
+        // Number of tenth-value layers in a thickness x (cm); transmission is 10^-n
+        function countTVLs(x, tvl) {
+            return x <= tvl.first ? x / tvl.first : 1 + (x - tvl.first) / tvl.later;
         }
 
         function calculateAttenuation(I0, distance, thickness, tvl) {
@@ -345,7 +358,7 @@
             const doseAtBarrier = I0 * distanceFactor;
 
             // Exponential attenuation through barrier
-            const numTVLs = thickness / tvl;
+            const numTVLs = countTVLs(thickness, tvl);
             const transmissionFactor = Math.pow(10, -numTVLs);
             const doseAfterBarrier = doseAtBarrier * transmissionFactor;
 
@@ -377,7 +390,7 @@
             document.getElementById('tvl-count').textContent =
                 results.numTVLs.toFixed(2) + ' TVLs';
             document.getElementById('tvl-value').textContent =
-                tvl.toFixed(2) + ' cm';
+                tvl.first === tvl.later ? tvl.first.toFixed(2) + ' cm' : `first ${tvl.first.toFixed(2)} cm, then ${tvl.later.toFixed(2)} cm each`;
 
             // Update the 3D view (js/viz/shield3d.js)
             const materialNames = {
@@ -387,7 +400,7 @@
                 'lead': 'Lead'
             };
             if (distance > 0 && thickness >= 0) {
-                window.vizState = { distance, thickness, tvl, material, name: materialNames[material] };
+                window.vizState = { distance, thickness, first: tvl.first, later: tvl.later, material, name: materialNames[material] };
                 window.dispatchEvent(new Event('vizupdate'));
             }
 
@@ -416,7 +429,7 @@
                     // At and after barrier - inverse square + attenuation
                     const doseAtBarrier = I0 / (distance * distance);
                     const thicknessTraversed = (x - distance) * 100; // m to cm
-                    const numTVLs = thicknessTraversed / tvl;
+                    const numTVLs = countTVLs(thicknessTraversed, tvl);
                     const transmissionFactor = Math.pow(10, -numTVLs);
                     intensity = doseAtBarrier * transmissionFactor;
                 }
@@ -531,12 +544,12 @@
             <p class="disclaimer-text">
                 <span class="disclaimer-icon">⚠️</span>
                 <strong>Educational Purpose Only:</strong>
-                This tool is designed for educational and training purposes only based on NCRP Reports 151, 147, and AAPM guidelines.
+                This tool is designed for educational and training purposes only.
                 It should not be used for actual shielding design or regulatory compliance.
                 Always consult qualified radiation safety personnel and use appropriate detailed methodologies for real shielding design.
             </p>
             <p class="disclaimer-version">
-                Last Updated: February 2026 | Version 2.0 | Based on NCRP 151, NCRP 147, AAPM Standards
+                Last Updated: December 2026 | Version 2.1 | Based on NCRP 151 and Papagiannis et al. 2008
             </p>
         </div>
     </footer>
