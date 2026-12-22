@@ -303,10 +303,10 @@
                     <div class="form-group">
                         <label>Source Type:</label>
                         <select id="source-type" onchange="calculator.updateSource()">
-                            <option value="I125">I-125 (Low-energy seed)</option>
-                            <option value="Ir192">Ir-192 (HDR)</option>
-                            <option value="Pd103">Pd-103 (Low-energy seed)</option>
-                            <option value="Cs131">Cs-131 (Low-energy seed)</option>
+                            <option value="I125">I-125 (6711 seed)</option>
+                            <option value="Ir192">Ir-192 (microSelectron v2 HDR)</option>
+                            <option value="Pd103">Pd-103 (Theragenics 200 seed)</option>
+                            <option value="Cs131">Cs-131 (CS-1 Rev2 seed)</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -328,7 +328,7 @@
                         </div>
                         <div class="param-row">
                             <span class="param-label">Active Length (L):</span>
-                            <span class="param-value" id="display-length">0.35 cm</span>
+                            <span class="param-value" id="display-length">0.3 cm</span>
                         </div>
                         <div class="param-row">
                             <span class="param-label">Dose Rate Constant (Λ):</span>
@@ -400,6 +400,7 @@
             <div id="brachy-stage"></div>
             <div id="brachy-panel"></div>
             <p class="viz-note">The dose around a line source is symmetric about its axis, so each isodose is a surface of revolution. The dip along the seed axis is the anisotropy function at work. 100% is the dose rate at the reference point (1 cm, 90°). Surfaces are built from the same G, g and F as the calculator above.</p>
+            <p class="viz-note">Source data: I-125 and Pd-103 from <a href="https://irochouston.mdanderson.org/rpc/BrachySeeds/TG-43U1%20Consensus%20Dosimetry%20Datasets.pdf">AAPM TG-43U1</a>, Cs-131 from its <a href="https://irochouston.mdanderson.org/RPc/BrachySeeds/TG-43-Supplement-2.pdf">Supplement 2</a>, and Ir-192 from the <a href="https://physics.carleton.ca/clrp/egs_brachy/seed_database/Ir192_HDR/microSelectron_v2">Carleton CLRP database</a> (Safigholi et al., Med Phys 2020). Doses are for water. Some tables are thinned, so this is not a treatment planning dataset.</p>
         </div>
 
         <div class="info-section">
@@ -419,8 +420,8 @@
                     <h4 style="color: var(--text-primary); margin-bottom: 10px;">Anisotropy Effects:</h4>
                     <ul>
                         <li><strong>θ = 0° (along source):</strong> Reduced dose due to self-attenuation and encapsulation</li>
-                        <li><strong>θ = 90° (perpendicular):</strong> Maximum dose, reference orientation</li>
-                        <li><strong>Distance dependence:</strong> Anisotropy effects more pronounced at close distances</li>
+                        <li><strong>θ = 90° (perpendicular):</strong> Reference orientation, at or near the maximum dose</li>
+                        <li><strong>Distance dependence:</strong> For I-125 and Ir-192 the dip on the axis gets shallower with distance, because scatter fills it in</li>
                         <li><strong>Source length:</strong> Longer sources show more anisotropy</li>
                         <li><strong>Energy dependence:</strong> Low-energy sources (I-125, Pd-103) show greater anisotropy than high-energy (Ir-192)</li>
                     </ul>
@@ -436,114 +437,128 @@
                 this.ctx = this.canvas.getContext('2d');
                 this.showIsodose = true;
 
-                // Source database (TG-43U1 consensus data)
+                // Published TG-43 data. g: [r in cm, gL(r)]; lambda in cGy/(h U); activeLength in cm
                 this.sourceData = {
+                    // Amersham 6711 seed: AAPM TG-43U1 consensus data
                     I125: {
-                        name: 'I-125',
-                        halfLife: 59.4,
-                        lambda: 0.965,
-                        activeLength: 0.35,
-                        radialDose: [
-                            {r: 0.25, g: 1.010},
-                            {r: 0.5, g: 1.012},
-                            {r: 0.75, g: 1.011},
-                            {r: 1.0, g: 1.000},
-                            {r: 1.5, g: 0.975},
-                            {r: 2.0, g: 0.951},
-                            {r: 3.0, g: 0.900},
-                            {r: 4.0, g: 0.844},
-                            {r: 5.0, g: 0.781},
-                            {r: 7.0, g: 0.650},
-                            {r: 10.0, g: 0.461}
-                        ],
-                        anisotropy: [
-                            // F(r,θ) values - simplified table
-                            {r: 0.5, theta: 0, F: 0.67}, {r: 0.5, theta: 10, F: 0.73}, {r: 0.5, theta: 20, F: 0.80},
-                            {r: 0.5, theta: 30, F: 0.86}, {r: 0.5, theta: 40, F: 0.91}, {r: 0.5, theta: 50, F: 0.95},
-                            {r: 0.5, theta: 60, F: 0.98}, {r: 0.5, theta: 70, F: 0.99}, {r: 0.5, theta: 80, F: 1.00},
-                            {r: 0.5, theta: 90, F: 1.00},
-                            {r: 1.0, theta: 0, F: 0.76}, {r: 1.0, theta: 10, F: 0.81}, {r: 1.0, theta: 20, F: 0.86},
-                            {r: 1.0, theta: 30, F: 0.90}, {r: 1.0, theta: 40, F: 0.94}, {r: 1.0, theta: 50, F: 0.97},
-                            {r: 1.0, theta: 60, F: 0.99}, {r: 1.0, theta: 70, F: 1.00}, {r: 1.0, theta: 80, F: 1.00},
-                            {r: 1.0, theta: 90, F: 1.00},
-                            {r: 2.0, theta: 0, F: 0.85}, {r: 2.0, theta: 10, F: 0.88}, {r: 2.0, theta: 20, F: 0.91},
-                            {r: 2.0, theta: 30, F: 0.94}, {r: 2.0, theta: 40, F: 0.96}, {r: 2.0, theta: 50, F: 0.98},
-                            {r: 2.0, theta: 60, F: 0.99}, {r: 2.0, theta: 70, F: 1.00}, {r: 2.0, theta: 80, F: 1.00},
-                            {r: 2.0, theta: 90, F: 1.00},
-                            {r: 5.0, theta: 0, F: 0.93}, {r: 5.0, theta: 10, F: 0.94}, {r: 5.0, theta: 20, F: 0.96},
-                            {r: 5.0, theta: 30, F: 0.97}, {r: 5.0, theta: 40, F: 0.98}, {r: 5.0, theta: 50, F: 0.99},
-                            {r: 5.0, theta: 60, F: 1.00}, {r: 5.0, theta: 70, F: 1.00}, {r: 5.0, theta: 80, F: 1.00},
-                            {r: 5.0, theta: 90, F: 1.00}
+                    name: 'I-125', halfLife: 59.4, lambda: 0.965, activeLength: 0.3,
+                    g: [[0.1, 1.055], [0.15, 1.078], [0.25, 1.082], [0.5, 1.071], [0.75, 1.042], [1, 1], [1.5, 0.908], [2, 0.814], [3, 0.632], [4, 0.496], [5, 0.364], [6, 0.27], [7, 0.199], [8, 0.148], [9, 0.109], [10, 0.0803]],
+                    F: {
+                        r: [0.5, 1, 2, 3, 4, 5],
+                        // each row: angle in degrees, then F at every r
+                        rows: [
+                            [0, 0.333, 0.37, 0.442, 0.488, 0.52, 0.55],
+                            [5, 0.4, 0.429, 0.497, 0.535, 0.561, 0.587],
+                            [10, 0.519, 0.537, 0.58, 0.609, 0.63, 0.645],
+                            [20, 0.716, 0.705, 0.727, 0.743, 0.752, 0.76],
+                            [30, 0.846, 0.834, 0.842, 0.846, 0.848, 0.852],
+                            [40, 0.926, 0.925, 0.926, 0.926, 0.928, 0.928],
+                            [50, 0.972, 0.972, 0.97, 0.969, 0.969, 0.969],
+                            [60, 0.991, 0.991, 0.987, 0.987, 0.987, 0.987],
+                            [70, 0.996, 0.996, 0.996, 0.995, 0.995, 0.995],
+                            [80, 1, 1, 1, 0.999, 0.999, 0.999],
+                            [90, 1, 1, 1, 1, 1, 1]
                         ]
+                    }
                     },
+                    // microSelectron v2 HDR: Carleton CLRP TG-43 database v2. 180 degrees is the cable end
                     Ir192: {
-                        name: 'Ir-192',
-                        halfLife: 73.8,
-                        lambda: 1.108,
-                        activeLength: 0.5,
-                        radialDose: [
-                            {r: 0.25, g: 1.006},
-                            {r: 0.5, g: 1.004},
-                            {r: 0.75, g: 1.002},
-                            {r: 1.0, g: 1.000},
-                            {r: 1.5, g: 0.997},
-                            {r: 2.0, g: 0.994},
-                            {r: 3.0, g: 0.989},
-                            {r: 4.0, g: 0.983},
-                            {r: 5.0, g: 0.976},
-                            {r: 7.0, g: 0.960},
-                            {r: 10.0, g: 0.932}
-                        ],
-                        anisotropy: [
-                            // Ir-192 shows less anisotropy (higher energy)
-                            {r: 0.5, theta: 0, F: 0.89}, {r: 0.5, theta: 30, F: 0.95}, {r: 0.5, theta: 60, F: 0.99}, {r: 0.5, theta: 90, F: 1.00},
-                            {r: 1.0, theta: 0, F: 0.92}, {r: 1.0, theta: 30, F: 0.96}, {r: 1.0, theta: 60, F: 0.99}, {r: 1.0, theta: 90, F: 1.00},
-                            {r: 2.0, theta: 0, F: 0.95}, {r: 2.0, theta: 30, F: 0.97}, {r: 2.0, theta: 60, F: 0.99}, {r: 2.0, theta: 90, F: 1.00},
-                            {r: 5.0, theta: 0, F: 0.97}, {r: 5.0, theta: 30, F: 0.98}, {r: 5.0, theta: 60, F: 1.00}, {r: 5.0, theta: 90, F: 1.00}
+                    name: 'Ir-192', halfLife: 73.8, lambda: 1.109, activeLength: 0.36,
+                    g: [[0.2, 0.9933], [0.25, 0.9944], [0.3, 0.9951], [0.4, 0.996], [0.5, 0.9966], [0.75, 0.9982], [1, 1], [1.5, 1.003], [2, 1.005], [2.5, 1.007], [3, 1.008], [4, 1.008], [5, 1.004], [6, 0.9969], [7, 0.987], [8, 0.9742], [9, 0.9588], [10, 0.941], [12, 0.8996], [15, 0.8256]],
+                    F: {
+                        r: [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15],
+                        // each row: angle in degrees, then F at every r
+                        rows: [
+                            [0, 0.7753, 0.6694, 0.633, 0.6385, 0.6593, 0.7041, 0.7442, 0.7786, 0.8219],
+                            [1, 0.7748, 0.669, 0.6321, 0.6421, 0.663, 0.7053, 0.7481, 0.7801, 0.8235],
+                            [2, 0.7744, 0.6688, 0.6334, 0.649, 0.6709, 0.7124, 0.7538, 0.7851, 0.827],
+                            [3, 0.7742, 0.6691, 0.641, 0.6586, 0.6806, 0.7205, 0.7603, 0.7909, 0.8311],
+                            [5, 0.7741, 0.6782, 0.6631, 0.6814, 0.702, 0.739, 0.7753, 0.8028, 0.8395],
+                            [7, 0.7747, 0.6987, 0.6888, 0.7062, 0.7251, 0.7586, 0.7914, 0.8162, 0.8494],
+                            [10, 0.7931, 0.7356, 0.7292, 0.7443, 0.7603, 0.7883, 0.8159, 0.8367, 0.8648],
+                            [15, 0.8426, 0.7964, 0.7913, 0.8018, 0.8135, 0.8337, 0.8537, 0.8689, 0.8891],
+                            [20, 0.8842, 0.8447, 0.84, 0.8473, 0.8556, 0.8701, 0.8843, 0.8953, 0.9099],
+                            [25, 0.9139, 0.881, 0.8769, 0.882, 0.8879, 0.8983, 0.9086, 0.9164, 0.9268],
+                            [30, 0.9347, 0.9084, 0.9052, 0.9089, 0.9132, 0.9205, 0.928, 0.9335, 0.941],
+                            [40, 0.9615, 0.946, 0.9441, 0.9461, 0.9482, 0.952, 0.9559, 0.9589, 0.9627],
+                            [50, 0.978, 0.9692, 0.9685, 0.9697, 0.9708, 0.9727, 0.9747, 0.9761, 0.9778],
+                            [60, 0.9886, 0.9837, 0.9839, 0.9847, 0.9852, 0.986, 0.9869, 0.9876, 0.9884],
+                            [70, 0.9953, 0.9927, 0.9933, 0.9938, 0.9941, 0.9943, 0.9947, 0.995, 0.9952],
+                            [80, 0.9989, 0.9983, 0.9982, 0.9986, 0.9987, 0.9987, 0.9989, 0.999, 0.999],
+                            [90, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                            [100, 0.9989, 0.9983, 0.9982, 0.9986, 0.9987, 0.9988, 0.9988, 0.9989, 0.9989],
+                            [110, 0.9954, 0.9929, 0.9934, 0.9939, 0.9941, 0.9942, 0.9945, 0.9947, 0.9948],
+                            [120, 0.9888, 0.9839, 0.984, 0.9846, 0.985, 0.9857, 0.9865, 0.9872, 0.9878],
+                            [130, 0.9782, 0.9694, 0.9683, 0.9693, 0.9703, 0.972, 0.974, 0.9754, 0.9769],
+                            [140, 0.9616, 0.9458, 0.9433, 0.945, 0.947, 0.9508, 0.9545, 0.9575, 0.9612],
+                            [150, 0.9347, 0.9069, 0.9029, 0.9062, 0.9103, 0.9177, 0.9252, 0.9309, 0.9385],
+                            [155, 0.9132, 0.8779, 0.8731, 0.8781, 0.884, 0.8945, 0.9048, 0.9128, 0.9235],
+                            [165, 0.8366, 0.7864, 0.7808, 0.7918, 0.804, 0.8252, 0.8459, 0.8617, 0.8829],
+                            [170, 0.7157, 0.7157, 0.7094, 0.726, 0.7434, 0.7737, 0.8032, 0.8253, 0.8555],
+                            [175, 0.6308, 0.6308, 0.6218, 0.6465, 0.6707, 0.7128, 0.7533, 0.7841, 0.825],
+                            [177, 0.6128, 0.6128, 0.5904, 0.6165, 0.6431, 0.6893, 0.7346, 0.7685, 0.8138],
+                            [178, 0.6132, 0.6132, 0.5815, 0.6045, 0.6305, 0.6785, 0.7262, 0.7618, 0.809],
+                            [179, 0.6135, 0.6135, 0.5798, 0.5965, 0.6208, 0.67, 0.7191, 0.7555, 0.8045],
+                            [180, 0.6146, 0.6146, 0.581, 0.593, 0.6167, 0.6649, 0.7143, 0.7494, 0.8007]
                         ]
+                    }
                     },
+                    // Theragenics 200 seed: AAPM TG-43U1 consensus data
                     Pd103: {
-                        name: 'Pd-103',
-                        halfLife: 17.0,
-                        lambda: 0.686,
-                        activeLength: 0.30,
-                        radialDose: [
-                            {r: 0.25, g: 1.031},
-                            {r: 0.5, g: 1.044},
-                            {r: 0.75, g: 1.035},
-                            {r: 1.0, g: 1.000},
-                            {r: 1.5, g: 0.926},
-                            {r: 2.0, g: 0.858},
-                            {r: 3.0, g: 0.732},
-                            {r: 4.0, g: 0.615},
-                            {r: 5.0, g: 0.509},
-                            {r: 7.0, g: 0.330}
-                        ],
-                        anisotropy: [
-                            // Similar to I-125 (low energy)
-                            {r: 0.5, theta: 0, F: 0.64}, {r: 0.5, theta: 30, F: 0.84}, {r: 0.5, theta: 60, F: 0.97}, {r: 0.5, theta: 90, F: 1.00},
-                            {r: 1.0, theta: 0, F: 0.73}, {r: 1.0, theta: 30, F: 0.88}, {r: 1.0, theta: 60, F: 0.98}, {r: 1.0, theta: 90, F: 1.00},
-                            {r: 2.0, theta: 0, F: 0.83}, {r: 2.0, theta: 30, F: 0.93}, {r: 2.0, theta: 60, F: 0.99}, {r: 2.0, theta: 90, F: 1.00},
-                            {r: 5.0, theta: 0, F: 0.92}, {r: 5.0, theta: 30, F: 0.97}, {r: 5.0, theta: 60, F: 1.00}, {r: 5.0, theta: 90, F: 1.00}
+                    name: 'Pd-103', halfLife: 17.0, lambda: 0.686, activeLength: 0.423,
+                    g: [[0.1, 0.911], [0.15, 1.21], [0.25, 1.37], [0.3, 1.38], [0.4, 1.36], [0.5, 1.3], [0.75, 1.15], [1, 1], [1.5, 0.749], [2, 0.555], [2.5, 0.41], [3, 0.302], [3.5, 0.223], [4, 0.163], [5, 0.0887], [6, 0.0482], [7, 0.0262], [10, 0.00615]],
+                    F: {
+                        r: [0.25, 0.5, 0.75, 1, 2, 3, 4, 5, 7.5],
+                        // each row: angle in degrees, then F at every r
+                        rows: [
+                            [0, 0.619, 0.694, 0.601, 0.541, 0.526, 0.504, 0.497, 0.513, 0.547],
+                            [1, 0.617, 0.689, 0.597, 0.549, 0.492, 0.505, 0.513, 0.533, 0.58],
+                            [2, 0.618, 0.674, 0.574, 0.534, 0.514, 0.517, 0.524, 0.538, 0.568],
+                            [3, 0.62, 0.642, 0.577, 0.538, 0.506, 0.509, 0.519, 0.532, 0.57],
+                            [5, 0.617, 0.6, 0.54, 0.51, 0.499, 0.508, 0.514, 0.531, 0.571],
+                            [7, 0.579, 0.553, 0.519, 0.498, 0.498, 0.509, 0.521, 0.532, 0.568],
+                            [10, 0.284, 0.496, 0.495, 0.487, 0.504, 0.519, 0.53, 0.544, 0.59],
+                            [12, 0.191, 0.466, 0.486, 0.487, 0.512, 0.529, 0.544, 0.555, 0.614],
+                            [15, 0.289, 0.446, 0.482, 0.49, 0.523, 0.54, 0.556, 0.567, 0.614],
+                            [20, 0.496, 0.442, 0.486, 0.501, 0.547, 0.568, 0.585, 0.605, 0.642],
+                            [25, 0.655, 0.497, 0.524, 0.537, 0.582, 0.603, 0.621, 0.64, 0.684],
+                            [30, 0.775, 0.586, 0.585, 0.593, 0.633, 0.654, 0.667, 0.683, 0.719],
+                            [40, 0.917, 0.734, 0.726, 0.727, 0.75, 0.766, 0.778, 0.784, 0.82],
+                            [50, 0.945, 0.837, 0.831, 0.834, 0.853, 0.869, 0.881, 0.886, 0.912],
+                            [60, 0.976, 0.906, 0.907, 0.912, 0.931, 0.942, 0.96, 0.964, 0.974],
+                            [70, 0.981, 0.929, 0.954, 0.964, 0.989, 1.001, 1.008, 1.004, 1.011],
+                            [75, 0.947, 0.938, 0.961, 0.978, 1.006, 1.021, 1.029, 1.024, 1.033],
+                            [80, 0.992, 0.955, 0.959, 0.972, 1.017, 1.035, 1.046, 1.037, 1.043],
+                            [85, 1.007, 0.973, 0.96, 0.982, 0.998, 1.03, 1.041, 1.036, 1.043],
+                            [90, 1, 1, 1, 1, 1, 1, 1, 1, 1]
                         ]
+                    }
                     },
+                    // IsoRay CS-1 Rev2 seed: AAPM/GEC-ESTRO TG-43U1S2 consensus data
                     Cs131: {
-                        name: 'Cs-131',
-                        halfLife: 9.7,
-                        lambda: 1.039,
-                        activeLength: 0.40,
-                        radialDose: [
-                            {r: 0.5, g: 1.015},
-                            {r: 1.0, g: 1.000},
-                            {r: 2.0, g: 0.940},
-                            {r: 3.0, g: 0.870},
-                            {r: 5.0, g: 0.725}
-                        ],
-                        anisotropy: [
-                            {r: 0.5, theta: 0, F: 0.70}, {r: 0.5, theta: 30, F: 0.86}, {r: 0.5, theta: 60, F: 0.98}, {r: 0.5, theta: 90, F: 1.00},
-                            {r: 1.0, theta: 0, F: 0.78}, {r: 1.0, theta: 30, F: 0.90}, {r: 1.0, theta: 60, F: 0.99}, {r: 1.0, theta: 90, F: 1.00},
-                            {r: 2.0, theta: 0, F: 0.87}, {r: 2.0, theta: 30, F: 0.95}, {r: 2.0, theta: 60, F: 0.99}, {r: 2.0, theta: 90, F: 1.00}
+                    name: 'Cs-131', halfLife: 9.7, lambda: 1.056, activeLength: 0.4,
+                    g: [[0.1, 0.96], [0.15, 0.971], [0.25, 0.989], [0.5, 1.006], [0.75, 1.009], [1, 1], [1.5, 0.962], [2, 0.908], [3, 0.777], [4, 0.642], [5, 0.518], [6, 0.411], [7, 0.323], [8, 0.251], [9, 0.1931], [10, 0.1481]],
+                    F: {
+                        r: [0.25, 0.5, 0.7, 1, 2, 3, 5, 7, 10],
+                        // each row: angle in degrees, then F at every r
+                        rows: [
+                            [0, 0.622, 0.829, 0.851, 0.845, 0.837, 0.838, 0.843, 0.853, 0.833],
+                            [2, 0.67, 0.796, 0.806, 0.818, 0.839, 0.842, 0.846, 0.845, 0.847],
+                            [5, 0.731, 0.781, 0.761, 0.75, 0.764, 0.78, 0.8, 0.81, 0.819],
+                            [7, 0.73, 0.718, 0.706, 0.713, 0.746, 0.769, 0.794, 0.808, 0.816],
+                            [10, 0.707, 0.678, 0.69, 0.709, 0.752, 0.776, 0.801, 0.815, 0.826],
+                            [15, 0.759, 0.72, 0.734, 0.753, 0.791, 0.811, 0.831, 0.84, 0.847],
+                            [20, 0.843, 0.778, 0.788, 0.803, 0.832, 0.847, 0.862, 0.868, 0.871],
+                            [25, 0.887, 0.828, 0.834, 0.845, 0.866, 0.876, 0.886, 0.891, 0.896],
+                            [30, 0.915, 0.868, 0.87, 0.878, 0.894, 0.902, 0.91, 0.912, 0.916],
+                            [40, 0.949, 0.923, 0.923, 0.926, 0.935, 0.939, 0.943, 0.944, 0.944],
+                            [50, 0.971, 0.958, 0.957, 0.959, 0.963, 0.964, 0.966, 0.967, 0.966],
+                            [60, 0.985, 0.978, 0.978, 0.98, 0.981, 0.982, 0.982, 0.982, 0.983],
+                            [70, 0.993, 0.99, 0.991, 0.992, 0.993, 0.993, 0.993, 0.993, 0.992],
+                            [80, 0.998, 0.998, 0.997, 0.998, 0.999, 0.999, 0.999, 0.998, 0.998],
+                            [90, 1, 1, 1, 1, 1, 1, 1, 1, 1]
                         ]
+                    }
                     }
                 };
 
@@ -646,110 +661,30 @@
                 return beta / (L * r_cm * Math.sin(theta_rad));
             }
 
-            // Interpolate radial dose function g_L(r)
-            interpolateRadialDose(r_cm) {
-                const source = this.sourceData[this.currentSource];
-                const data = source.radialDose;
-
-                // Extrapolation for r < minimum
-                if (r_cm <= data[0].r) {
-                    return data[0].g;
-                }
-
-                // Extrapolation for r > maximum
-                if (r_cm >= data[data.length - 1].r) {
-                    // Use inverse square falloff beyond last data point
-                    const last = data[data.length - 1];
-                    return last.g * (last.r / r_cm) * (last.r / r_cm);
-                }
-
-                // Linear interpolation
-                for (let i = 0; i < data.length - 1; i++) {
-                    if (r_cm >= data[i].r && r_cm <= data[i + 1].r) {
-                        const r1 = data[i].r;
-                        const r2 = data[i + 1].r;
-                        const g1 = data[i].g;
-                        const g2 = data[i + 1].g;
-                        const t = (r_cm - r1) / (r2 - r1);
-                        return g1 + t * (g2 - g1);
-                    }
-                }
-
-                return 1.0;
+            // Radial dose function g_L(r): log-linear between points, as TG-43U1 recommends.
+            // Below the table the nearest value is used; above it the last two points set an exponential.
+            interpolateRadialDose(r) {
+                const g = this.sourceData[this.currentSource].g, n = g.length;
+                if (r <= g[0][0]) return g[0][1];
+                let i = 1;
+                while (i < n - 1 && r > g[i][0]) i++;
+                const [r1, g1] = g[i - 1], [r2, g2] = g[i];
+                return g1 * Math.pow(g2 / g1, (r - r1) / (r2 - r1));
             }
 
-            // Interpolate 2D anisotropy function F(r, θ)
-            interpolateAnisotropy(r_cm, theta_deg) {
-                const source = this.sourceData[this.currentSource];
-                const data = source.anisotropy;
-
-                // Normalize theta to 0-90 range (symmetric)
-                let theta = Math.abs(theta_deg % 180);
-                if (theta > 90) theta = 180 - theta;
-
-                // Find surrounding data points
-                const rValues = [...new Set(data.map(d => d.r))].sort((a, b) => a - b);
-                const thetaValues = [...new Set(data.map(d => d.theta))].sort((a, b) => a - b);
-
-                // Clamp to available range
-                const r_clamped = Math.max(rValues[0], Math.min(rValues[rValues.length - 1], r_cm));
-                const theta_clamped = Math.max(thetaValues[0], Math.min(thetaValues[thetaValues.length - 1], theta));
-
-                // Find surrounding r values
-                let r1_idx = 0, r2_idx = 0;
-                for (let i = 0; i < rValues.length - 1; i++) {
-                    if (r_clamped >= rValues[i] && r_clamped <= rValues[i + 1]) {
-                        r1_idx = i;
-                        r2_idx = i + 1;
-                        break;
-                    }
-                }
-                if (r_clamped >= rValues[rValues.length - 1]) {
-                    r1_idx = r2_idx = rValues.length - 1;
-                }
-
-                // Find surrounding theta values
-                let t1_idx = 0, t2_idx = 0;
-                for (let i = 0; i < thetaValues.length - 1; i++) {
-                    if (theta_clamped >= thetaValues[i] && theta_clamped <= thetaValues[i + 1]) {
-                        t1_idx = i;
-                        t2_idx = i + 1;
-                        break;
-                    }
-                }
-                if (theta_clamped >= thetaValues[thetaValues.length - 1]) {
-                    t1_idx = t2_idx = thetaValues.length - 1;
-                }
-
-                // Get four corner values for bilinear interpolation
-                const r1 = rValues[r1_idx];
-                const r2 = rValues[r2_idx];
-                const t1 = thetaValues[t1_idx];
-                const t2 = thetaValues[t2_idx];
-
-                const F11 = data.find(d => d.r === r1 && d.theta === t1)?.F || 1.0;
-                const F12 = data.find(d => d.r === r1 && d.theta === t2)?.F || 1.0;
-                const F21 = data.find(d => d.r === r2 && d.theta === t1)?.F || 1.0;
-                const F22 = data.find(d => d.r === r2 && d.theta === t2)?.F || 1.0;
-
-                // Bilinear interpolation
-                if (r1 === r2 && t1 === t2) return F11;
-                if (r1 === r2) {
-                    const t = (theta_clamped - t1) / (t2 - t1 + 0.001);
-                    return F11 + t * (F12 - F11);
-                }
-                if (t1 === t2) {
-                    const t = (r_clamped - r1) / (r2 - r1 + 0.001);
-                    return F11 + t * (F21 - F11);
-                }
-
-                const tr = (r_clamped - r1) / (r2 - r1);
-                const tt = (theta_clamped - t1) / (t2 - t1);
-
-                return (1 - tr) * (1 - tt) * F11 +
-                       (1 - tr) * tt * F12 +
-                       tr * (1 - tt) * F21 +
-                       tr * tt * F22;
+            // Anisotropy function F(r, θ): bilinear, with the nearest radius used outside the table.
+            // Tables that stop at 90° are symmetric about the middle of the source.
+            interpolateAnisotropy(r, theta_deg) {
+                const { r: radii, rows } = this.sourceData[this.currentSource].F;
+                let theta = this.foldTheta(theta_deg);
+                if (rows[rows.length - 1][0] === 90 && theta > 90) theta = 180 - theta;
+                const find = (list, v) => {
+                    let i = 1;
+                    while (i < list.length - 1 && v > list[i]) i++;
+                    return [i - 1, Math.min(1, Math.max(0, (v - list[i - 1]) / (list[i] - list[i - 1])))];
+                };
+                const [i, a] = find(radii, r), [j, b] = find(rows.map(q => q[0]), theta), at = (m, k) => rows[m][k + 1];
+                return (1 - b) * ((1 - a) * at(j, i) + a * at(j, i + 1)) + b * ((1 - a) * at(j + 1, i) + a * at(j + 1, i + 1));
             }
 
             updateCalculation() {
