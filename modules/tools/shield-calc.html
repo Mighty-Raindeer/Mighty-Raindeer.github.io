@@ -229,7 +229,7 @@
                 <p style="font-size: 0.8em; margin-top: 10px; color: var(--text-secondary);">
                     Why two values: scatter builds up in the first layer of concrete or steel, so that layer
                     must be thicker. In lead, Ir-192 loses its low-energy photons first, so later layers must
-                    be thicker. For the MV and proton beams this page uses one value for every layer. Broad-beam
+                    be thicker. For 15 MV and protons, and for MV beams in steel and lead, this page uses one value for every layer. Broad-beam
                     TVLs already include build-up, so no separate term is applied. In later layers the
                     exponential form e<sup>−μx</sup> is the same thing, with μ = ln(10)/TVLₑ.
                 </p>
@@ -241,7 +241,7 @@
                 <a href="https://www.uv.es/fballest/RadProt/inicial.htm" style="color: inherit;">data online</a>.
                 Against their curves, this two-layer rule gives a transmission at most about 20% too low, for thin
                 barriers. It can be about 30% too high for thick ones, and 2× too high for Ir-192 in thick lead.<br>
-                • Borated concrete with Ir-192 or Co-60: scaled from ordinary concrete by density.<br>
+                • Borated concrete with Ir-192, Co-60 or 6 MV: scaled from ordinary concrete by density.<br>
                 • Megavoltage photons: NCRP Report 151
             </div>
 
@@ -312,8 +312,8 @@
                 name: '6 MV Photon',
                 energy: '6 MV',
                 tvl: {
-                    concrete: 35.0,    // cm - NCRP 151 primary barrier
-                    'borated-concrete': 34.0,
+                    concrete: [37.0, 33.0], // cm - NCRP 151, first and later
+                    'borated-concrete': [34.8, 31.1], // scaled by density
                     steel: 9.9,        // cm - NCRP 151
                     lead: 5.7          // cm - NCRP 151
                 }
