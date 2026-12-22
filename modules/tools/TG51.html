@@ -284,568 +284,308 @@
             text-align: center;
             color: var(--text-secondary);
         }
+    
+        [hidden] { display: none !important; }
+        .input-group input, .input-group select { box-sizing: border-box; }
+        .section, .results-section { margin-bottom: 20px; }
+        .calculator-grid .info-box { margin-bottom: 15px; }
+        .calculator-grid > .section { margin-bottom: 0; }
+        .tab-button { font: inherit; }
+        .tab-button.active { color: #06203a; font-weight: 600; }
+        .note { margin: 10px 0; color: var(--text-secondary); font-size: 0.88rem; line-height: 1.5; }
+        .note a { color: var(--accent-hover); }
+        .table-scroll { overflow-x: auto; }
+        .measurement-table input { width: 100%; min-width: 80px; box-sizing: border-box; }
+        #messages { margin: 0 0 14px; padding: 0; list-style: none; color: #ffc663; }
+        #messages li { margin: 4px 0; }
+        #messages .problem { color: #ff9d8a; }
+        .input-row { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+        .calculator-grid > .section, .calculator-grid > .section * { min-width: 0; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>AAPM TG-51 Reference Dosimetry Calculator</h1>
         <p class="protocol-description">
-            Complete implementation of the AAPM TG-51 protocol for reference dosimetry of high-energy photon and electron beams.
-            Calculate all correction factors and determine absorbed dose to water at the reference point.
+            Work through absorbed dose to water for photon and electron beams, one correction at a time.
+            The numbers shown at the start are examples. Replace them with your own.
         </p>
 
-        <div class="tabs">
-            <button class="tab-button active" onclick="switchTab('photon')">Photon Beams</button>
-            <button class="tab-button" onclick="switchTab('electron')">Electron Beams</button>
+        <div class="section">
+            <h2>Chamber and Air Conditions</h2>
+            <div class="input-row">
+                <div class="input-group">
+                    <label for="chamber">Ion chamber</label>
+                    <select id="chamber"></select>
+                    <small>Chambers with k<sub>Q</sub> values in the 2014 addendum. Being listed does not make a chamber reference class.</small>
+                </div>
+                <div class="input-group">
+                        <label for="ndw">N<sub>D,w</sub> for Co-60 (Gy/nC)</label>
+                        <input type="number" id="ndw" step="0.0001" value="0.0539">
+                        <small>From the calibration certificate. A Farmer chamber is about 0.054.</small>
+                    </div>
+                <div class="input-group">
+                        <label for="pelec">P<sub>elec</sub></label>
+                        <input type="number" id="pelec" step="0.0001" value="1.000">
+                        <small>From the electrometer calibration</small>
+                    </div>
+            </div>
+            <div class="input-row">
+                <div class="input-group">
+                        <label for="temperature">Water temperature (°C)</label>
+                        <input type="number" id="temperature" step="0.1" value="22.0">
+                        
+                    </div>
+                <div class="input-group">
+                        <label for="pressure">Air pressure (kPa)</label>
+                        <input type="number" id="pressure" step="0.01" value="101.33">
+                        <small>Station pressure, not corrected to sea level</small>
+                    </div>
+                <div class="result-card"><div class="result-label">P<sub>TP</sub> = (273.2 + T)/295.2 × 101.33/P</div><div class="result-value" id="ptp">–</div></div>
+            </div>
         </div>
 
-        <!-- Photon Beam Tab -->
-        <div id="photon-tab" class="tab-content active">
-            <div class="calculator-grid">
-                <div class="section">
-                    <h2>Chamber & Beam Parameters</h2>
-                    
-                    <div class="input-group">
-                        <label for="chamber-type">Ion Chamber Model:</label>
-                        <select id="chamber-type">
-                            <option value="PTW30013">PTW 30013 (Farmer)</option>
-                            <option value="PTW31010">PTW 31010 (Semiflex)</option>
-                            <option value="NE2571">NE 2571 (Farmer)</option>
-                            <option value="Exradin-A12">Exradin A12 (Farmer)</option>
-                            <option value="Exradin-A19">Exradin A19</option>
-                            <option value="custom">Custom (Enter N_D,w)</option>
-                        </select>
-                    </div>
+        <div class="tabs" role="group" aria-label="Beam type">
+            <button type="button" class="tab-button active" id="tab-photon" aria-pressed="true">Photon beams</button>
+            <button type="button" class="tab-button" id="tab-electron" aria-pressed="false">Electron beams</button>
+        </div>
 
-                    <div class="input-group">
-                        <label for="beam-energy">Nominal Energy:</label>
-                        <select id="beam-energy">
-                            <option value="6X">6 MV</option>
-                            <option value="10X">10 MV</option>
-                            <option value="15X">15 MV</option>
-                            <option value="18X">18 MV</option>
-                            <option value="20X">20 MV</option>
-                            <option value="25X">25 MV</option>
-                        </select>
-                    </div>
-
-                    <div class="input-row">
-                        <div class="input-group">
-                            <label for="pdd10">%dd(10)_x:</label>
-                            <input type="number" id="pdd10" step="0.1" value="66.5">
-                            <small>For 10×10 cm² field</small>
-                        </div>
-                        <div class="input-group">
-                            <label for="tpr2010">TPR₂₀,₁₀:</label>
-                            <input type="number" id="tpr2010" step="0.001" value="0.670">
-                            <small>Optional (for FFF beams)</small>
-                        </div>
-                    </div>
-
-                    <div class="input-row">
-                        <div class="input-group">
-                            <label for="ndw">N_D,w (Gy/nC):</label>
-                            <input type="number" id="ndw" step="0.0001" value="0.0539">
-                            <small>Typical Farmer chamber ≈ 0.054 Gy/nC (5.4×10⁷ Gy/C)</small>
-                        </div>
-                        <div class="input-group">
-                            <label for="calibration-date">Calibration Date:</label>
-                            <input type="date" id="calibration-date" value="2024-01-15">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="section">
-                    <h2>Environmental Conditions</h2>
-                    
-                    <div class="input-row">
-                        <div class="input-group">
-                            <label for="temperature">Temperature (°C):</label>
-                            <input type="number" id="temperature" step="0.1" value="22.0">
-                        </div>
-                        <div class="input-group">
-                            <label for="pressure">Pressure (kPa):</label>
-                            <input type="number" id="pressure" step="0.1" value="101.33">
-                        </div>
-                    </div>
-
-                    <div class="input-group">
-                        <label for="humidity">Relative Humidity (%):</label>
-                        <input type="number" id="humidity" step="1" value="50">
-                        <small>For information only (not used in P_TP)</small>
-                    </div>
-
-                    <div class="formula-display">
-                        <h3>P_TP Calculation:</h3>
-                        <code>P_TP = (273.2 + T) / 295.2 × 101.33 / P</code>
-                        <div style="margin-top: 10px;">
-                            <strong>P_TP = <span id="ptp-value">1.000</span></strong>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
+        <div id="photon-tab" class="calculator-grid">
             <div class="section">
-                <h2>Charge Measurements</h2>
-                
-                <h3>P_ion - Recombination Correction</h3>
-                <table class="measurement-table">
-                    <thead>
-                        <tr>
-                            <th>Voltage (V)</th>
-                            <th>M_raw⁺ (nC)</th>
-                            <th>M_raw⁻ (nC)</th>
-                            <th>M_raw (avg)</th>
-                        </tr>
-                    </thead>
+                <h2>Beam Quality</h2>
+                <div class="input-group">
+                        <label for="pdd">%dd(10)<sub>x</sub></label>
+                        <input type="number" id="pdd" step="0.1" value="66.5">
+                        <small>Photon part of the dose at 10 cm, 10×10 cm² field, SSD 100 cm. Valid from 58 to 86.</small>
+                    </div>
+                <div class="input-group" id="own-kq" hidden>
+                    <label for="kq-own">Your chamber's k<sub>Q</sub></label>
+                    <input type="number" id="kq-own" step="0.0001">
+                    <small>Needed because this chamber is not in the table</small>
+                </div>
+                <div class="info-box">
+                    <h4>Getting %dd(10)<sub>x</sub></h4>
+                    <ul>
+                        <li><strong>Below 10 MV:</strong> use the open-beam %dd(10), after moving the curve upstream by 0.6 r<sub>cav</sub>.</li>
+                        <li><strong>10 MV and above:</strong> electrons from the head raise the dose at d<sub>max</sub>. Measure with a 1 mm lead foil about 50 cm from the surface, then apply the TG-51 formula. Take the foil out for the dose reading.</li>
+                    </ul>
+                </div>
+                <div class="input-group">
+                        <label for="prp">P<sub>rp</sub>, radial beam profile</label>
+                        <input type="number" id="prp" step="0.0001" value="1.000">
+                        <small>From the addendum. Matters most for unflattened (FFF) beams.</small>
+                    </div>
+                <div class="input-group">
+                        <label for="mu">Monitor units given</label>
+                        <input type="number" id="mu" step="1" value="100">
+                        
+                    </div>
+            </div>
+            <div class="section">
+                <h2>Readings at 10 cm Depth</h2>
+                <div class="table-scroll"><table class="measurement-table">
+                    <thead><tr><th>Voltage (V)</th><th>Reading, + (nC)</th><th>Reading, − (nC)</th></tr></thead>
                     <tbody>
                         <tr>
-                            <td>300 (V_H)</td>
-                            <td><input type="number" id="mh-plus" step="0.001" value="10.000"></td>
-                            <td><input type="number" id="mh-minus" step="0.001" value="9.995"></td>
-                            <td><span id="mh-avg">9.998</span></td>
+                            <td><input type="number" id="p-vh" step="10" value="300" aria-label="higher voltage in volts"></td>
+                            <td><input type="number" id="p-hp" step="0.001" value="10.000" aria-label="Reading at higher voltage, positive polarity, in nC"></td>
+                            <td><input type="number" id="p-hm" step="0.001" value="9.995" aria-label="Reading at higher voltage, negative polarity, in nC"></td>
                         </tr>
                         <tr>
-                            <td>150 (V_L)</td>
-                            <td><input type="number" id="ml-plus" step="0.001" value="9.950"></td>
-                            <td><input type="number" id="ml-minus" step="0.001" value="9.945"></td>
-                            <td><span id="ml-avg">9.948</span></td>
+                            <td><input type="number" id="p-vl" step="10" value="150" aria-label="lower voltage in volts"></td>
+                            <td><input type="number" id="p-lp" step="0.001" value="9.950" aria-label="Reading at lower voltage, positive polarity, in nC"></td>
+                            <td><input type="number" id="p-lm" step="0.001" value="9.945" aria-label="Reading at lower voltage, negative polarity, in nC"></td>
                         </tr>
                     </tbody>
-                </table>
-                
-                <div class="input-row" style="margin-top: 15px;">
-                    <div class="result-card">
-                        <div class="result-label">P_ion (Two-Voltage)</div>
-                        <div class="result-value" id="pion-result">1.0025</div>
-                    </div>
-                    <div class="result-card">
-                        <div class="result-label">P_pol (Polarity)</div>
-                        <div class="result-value" id="ppol-result">1.0003</div>
-                    </div>
-                </div>
-
-                <h3 style="margin-top: 20px;">P_elec - Electrometer Correction</h3>
-                <div class="input-row">
-                    <div class="input-group">
-                        <label for="pelec">P_elec:</label>
-                        <input type="number" id="pelec" step="0.0001" value="1.000">
-                        <small>From calibration certificate</small>
-                    </div>
-                    <div class="input-group">
-                        <label for="pgrad">P_grad (if applicable):</label>
-                        <input type="number" id="pgrad" step="0.0001" value="1.000">
-                        <small>Usually 1.000 for Farmer chambers</small>
-                    </div>
-                </div>
-
-                <h3 style="margin-top: 20px;">Final Dose Calculation</h3>
-                <div class="input-row">
-                    <div class="input-group">
-                        <label for="mraw-final">M_raw final (nC):</label>
-                        <input type="number" id="mraw-final" step="0.001" value="10.000">
-                        <small>Reference-polarity reading at V_H for dose calculation</small>
-                    </div>
-                    <div class="input-group">
-                        <label for="mu-photon">Monitor Units (MU):</label>
-                        <input type="number" id="mu-photon" step="1" value="100">
-                        <small>MU delivered during measurement</small>
-                    </div>
-                </div>
-
-                <button class="calculate-button" onclick="calculateTG51Photon()">Calculate Dose</button>
+                </table></div>
+                <p class="note">Enter sizes, without signs. The + reading at the higher voltage is the one used for dose. P<sub>ion</sub> uses the average of both polarities at each voltage.</p>
             </div>
         </div>
 
-        <!-- Electron Beam Tab -->
-        <div id="electron-tab" class="tab-content">
-            <div class="calculator-grid">
-                <div class="section">
-                    <h2>Electron Beam Parameters</h2>
-                    
-                    <div class="input-group">
-                        <label for="electron-energy">Nominal Energy:</label>
-                        <select id="electron-energy">
-                            <option value="6E">6 MeV</option>
-                            <option value="9E">9 MeV</option>
-                            <option value="12E">12 MeV</option>
-                            <option value="15E">15 MeV</option>
-                            <option value="18E">18 MeV</option>
-                            <option value="20E">20 MeV</option>
-                        </select>
-                    </div>
-
-                    <div class="input-row">
-                        <div class="input-group">
-                            <label for="r50">R₅₀ (g/cm²):</label>
-                            <input type="number" id="r50" step="0.01" value="3.50">
-                            <small>50% depth from I₅₀</small>
-                        </div>
-                        <div class="input-group">
-                            <label for="cone-size">Cone Size (cm×cm):</label>
-                            <input type="text" id="cone-size" value="10×10">
-                        </div>
-                    </div>
-
-                    <div class="input-group">
-                        <label for="dref-depth">d_ref Depth (cm):</label>
-                        <input type="number" id="dref-depth" step="0.1" value="2.3" readonly>
-                        <small>0.6×R₅₀ - 0.1 cm</small>
-                    </div>
-                </div>
-
-                <div class="section">
-                    <h2>Electron Specific Corrections</h2>
-                    
-                    <div class="input-group">
-                        <label for="pgradE">P_grad,E:</label>
-                        <input type="number" id="pgradE" step="0.001" value="0.985">
-                        <small>From Table VII or measurements</small>
-                    </div>
-
-                    <div class="formula-display">
-                        <h3>k'_R50 Calculation:</h3>
-                        <code>k'_R50 = 0.9905 + 0.0710×e^(-R₅₀/3.67)</code>
-                        <div style="margin-top: 10px;">
-                            <strong>k'_R50 = <span id="kr50-value">1.010</span></strong>
-                        </div>
-                    </div>
-
-                    <div class="info-box">
-                        <h4>Note on k<sub>Q</sub> for electrons (simplification)</h4>
-                        <ul>
-                            <li>In TG-51, the full electron beam-quality factor is
-                                <strong>k<sub>Q</sub> = P<sub>gr</sub><sup>Q</sup> · k'<sub>R50</sub> · k<sub>ecal</sub></strong>.</li>
-                            <li>This tool applies <strong>k'<sub>R50</sub></strong> (the beam-quality dependence)
-                                and the gradient correction P<sub>gr</sub>, but <strong>omits k<sub>ecal</sub></strong>,
-                                the chamber-specific photon-to-electron conversion factor
-                                (e.g. ≈ 0.897 for an NE2571, ≈ 0.906 for an Exradin A12 — see TG-51 Table III).</li>
-                            <li>As a result the electron output here is for <strong>teaching the R₅₀ → k'<sub>R50</sub>
-                                workflow</strong>; the absolute dose is approximate. Multiply by the
-                                chamber's k<sub>ecal</sub> for a complete TG-51 electron calculation.</li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-
+        <div id="electron-tab" class="calculator-grid" hidden>
             <div class="section">
-                <h3 style="margin-top: 0;">Final Dose Calculation</h3>
+                <h2>Beam Quality</h2>
+                <div class="input-group">
+                        <label for="r50">R<sub>50</sub> (cm)</label>
+                        <input type="number" id="r50" step="0.01" value="5.00">
+                        <small>Depth of 50% dose, not 50% ionization. Valid here from 2 to 9 cm.</small>
+                    </div>
                 <div class="input-row">
-                    <div class="input-group">
-                        <label for="mraw-final-e">M_raw final (nC):</label>
-                        <input type="number" id="mraw-final-e" step="0.001" value="10.000">
-                        <small>Reference-polarity reading at V_H for dose calculation</small>
+                    <div class="result-card"><div class="result-label">d<sub>ref</sub> = 0.6 R<sub>50</sub> − 0.1</div><div class="result-value"><span id="dref">–</span><span class="result-unit">cm</span></div></div>
+                    <div class="result-card"><div class="result-label">k′<sub>R50</sub> = 0.9905 + 0.0710 e<sup>−R50/3.67</sup></div><div class="result-value" id="kr50">–</div></div>
+                </div>
+                <div class="input-group">
+                        <label for="kecal">k<sub>ecal</sub></label>
+                        <input type="number" id="kecal" step="0.001" value="">
+                        
                     </div>
-                    <div class="input-group">
-                        <label for="mu-electron">Monitor Units (MU):</label>
-                        <input type="number" id="mu-electron" step="1" value="100">
-                        <small>MU delivered during measurement</small>
+                <p class="note" id="kecal-note"></p>
+                <div class="input-group">
+                        <label for="grad">Reading at d<sub>ref</sub> + 0.5 r<sub>cav</sub> (nC)</label>
+                        <input type="number" id="grad" step="0.001" value="9.960">
+                        <small>Same voltage and polarity as the dose reading. P<sub>gr</sub> is this divided by the reading at d<sub>ref</sub>.</small>
                     </div>
+                <div class="input-group">
+                        <label for="mue">Monitor units given</label>
+                        <input type="number" id="mue" step="1" value="100">
+                        
+                    </div>
+            </div>
+            <div class="section">
+                <h2>Readings at d<sub>ref</sub></h2>
+                <div class="table-scroll"><table class="measurement-table">
+                    <thead><tr><th>Voltage (V)</th><th>Reading, + (nC)</th><th>Reading, − (nC)</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><input type="number" id="e-vh" step="10" value="300" aria-label="higher voltage in volts"></td>
+                            <td><input type="number" id="e-hp" step="0.001" value="10.000" aria-label="Reading at higher voltage, positive polarity, in nC"></td>
+                            <td><input type="number" id="e-hm" step="0.001" value="9.990" aria-label="Reading at higher voltage, negative polarity, in nC"></td>
+                        </tr>
+                        <tr>
+                            <td><input type="number" id="e-vl" step="10" value="150" aria-label="lower voltage in volts"></td>
+                            <td><input type="number" id="e-lp" step="0.001" value="9.930" aria-label="Reading at lower voltage, positive polarity, in nC"></td>
+                            <td><input type="number" id="e-lm" step="0.001" value="9.920" aria-label="Reading at lower voltage, negative polarity, in nC"></td>
+                        </tr>
+                    </tbody>
+                </table></div>
+                <p class="note">Enter sizes, without signs. The + reading at the higher voltage is the one used for dose. P<sub>ion</sub> uses the average of both polarities at each voltage.</p>
+                <div class="info-box">
+                    <h4>Which chamber?</h4>
+                    <ul>
+                        <li><strong>R<sub>50</sub> of 2.6 cm or less (about 6 MeV):</strong> TG-51 requires a plane-parallel chamber.</li>
+                        <li><strong>R<sub>50</sub> of 4.3 cm or less (about 10 MeV):</strong> a plane-parallel chamber is preferred.</li>
+                        <li>This page has cylindrical chambers only. Plane-parallel chambers use a different k′<sub>R50</sub> and have P<sub>gr</sub> = 1.</li>
+                    </ul>
                 </div>
             </div>
-
-            <button class="calculate-button" onclick="calculateTG51Electron()">Calculate Electron Dose</button>
         </div>
 
         <div class="results-section">
-            <h2>TG-51 Calculation Results</h2>
-            
+            <h2 id="results-title">Result</h2>
+            <ul id="messages" role="status"></ul>
             <div class="result-grid">
-                <div class="result-card">
-                    <div class="result-label">k_Q (Beam Quality Factor)</div>
-                    <div class="result-value"><span id="kq-result">0.990</span></div>
-                </div>
-                <div class="result-card">
-                    <div class="result-label">M_corrected</div>
-                    <div class="result-value"><span id="mcorr-result">10.05</span><span class="result-unit">nC</span></div>
-                </div>
-                <div class="result-card">
-                    <div class="result-label">D_w (Dose to Water)</div>
-                    <div class="result-value"><span id="dw-result">1.000</span><span class="result-unit">cGy/MU</span></div>
-                </div>
-                <div class="result-card">
-                    <div class="result-label">Dose per nC</div>
-                    <div class="result-value"><span id="dose-per-nc">0.0995</span><span class="result-unit">cGy/nC</span></div>
-                </div>
+                <div class="result-card"><div class="result-label">P<sub>ion</sub>, recombination</div><div class="result-value"><span id="r-pion">–</span></div></div>
+                <div class="result-card"><div class="result-label">P<sub>pol</sub>, polarity</div><div class="result-value"><span id="r-ppol">–</span></div></div>
+                <div class="result-card"><div class="result-label"><span id="q-name">k<sub>Q</sub></span></div><div class="result-value"><span id="r-q">–</span></div></div>
+                <div class="result-card"><div class="result-label">Corrected reading M</div><div class="result-value"><span id="r-m">–</span><span class=result-unit>nC</span></div></div>
+                <div class="result-card"><div class="result-label">Dose to water</div><div class="result-value"><span id="r-dose">–</span><span class=result-unit>cGy</span></div></div>
+                <div class="result-card"><div class="result-label">Dose per monitor unit</div><div class="result-value"><span id="r-mu">–</span><span class=result-unit>cGy/MU</span></div></div>
             </div>
-
             <div class="formula-display">
-                <h3>TG-51 Dose Equation:</h3>
-                <code>D_w^Q = M × k_Q × N_D,w × P_ion × P_TP × P_elec × P_pol</code>
-                <div style="margin-top: 10px;">
-                    Full calculation: D_w = <span id="full-calculation">...</span>
-                </div>
+                <code id="equation"></code>
+                <div style="margin-top: 10px;" id="numbers"></div>
             </div>
+            <p class="note" id="depth-note"></p>
+        </div>
 
+        <div class="section">
+            <h2>Setup Reminders</h2>
             <div class="info-box">
-                <h4>Important Notes:</h4>
                 <ul>
-                    <li>Measurement depth: 10 cm for photons, d_ref for electrons</li>
-                    <li>Field size: 10×10 cm² at phantom surface</li>
-                    <li>SSD: 100 cm to phantom surface (photons)</li>
-                    <li>Chamber positioned with effective point of measurement at depth</li>
-                    <li>Allow sufficient time for temperature equilibration</li>
-                    <li>Verify chamber waterproofing before measurements</li>
+                    <li><strong>Chamber position:</strong> put the central axis of a cylindrical chamber at the reference depth. The shift to the effective point of measurement is only for depth-dose curves. Its effect on the reading is already in k<sub>Q</sub> for photons, and in P<sub>gr</sub> for electrons.</li>
+                    <li><strong>Photons:</strong> 10 cm deep in water, 10×10 cm² field, at the surface for SSD setups or at the chamber for SAD setups.</li>
+                    <li><strong>Electrons:</strong> at d<sub>ref</sub>, SSD from 90 to 110 cm, field at least 10×10 cm² at the surface, or 20×20 cm² if R<sub>50</sub> is above 8.5 cm.</li>
+                    <li><strong>Temperature:</strong> wait for the chamber to reach water temperature, usually 5 to 10 minutes.</li>
+                    <li><strong>Recombination:</strong> if P<sub>ion</sub> is above 1.05, use another chamber. Wait several minutes after changing the voltage.</li>
                 </ul>
             </div>
         </div>
 
         <div class="section">
-            <h2>k_Q Reference Table (Photons)</h2>
-            <table class="measurement-table">
-                <thead>
-                    <tr>
-                        <th>%dd(10)_x</th>
-                        <th>PTW 30013</th>
-                        <th>Exradin A12</th>
-                        <th>NE 2571</th>
-                        <th>Exradin A19</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>58-60</td>
-                        <td>1.003</td>
-                        <td>1.002</td>
-                        <td>1.004</td>
-                        <td>1.004</td>
-                    </tr>
-                    <tr>
-                        <td>63-65</td>
-                        <td>0.994</td>
-                        <td>0.993</td>
-                        <td>0.995</td>
-                        <td>0.995</td>
-                    </tr>
-                    <tr>
-                        <td>68-70</td>
-                        <td>0.985</td>
-                        <td>0.984</td>
-                        <td>0.986</td>
-                        <td>0.986</td>
-                    </tr>
-                    <tr>
-                        <td>73-75</td>
-                        <td>0.975</td>
-                        <td>0.974</td>
-                        <td>0.976</td>
-                        <td>0.975</td>
-                    </tr>
-                    <tr>
-                        <td>78-80</td>
-                        <td>0.965</td>
-                        <td>0.964</td>
-                        <td>0.966</td>
-                        <td>0.965</td>
-                    </tr>
-                </tbody>
-            </table>
+            <h2>k<sub>Q</sub> for Photon Beams</h2>
+            <div class="table-scroll"><table class="measurement-table" id="kq-table"></table></div>
+            <p class="note">Calculated from the addendum's fit, k<sub>Q</sub> = A + B·x + C·x². Below 63 the calculator runs in a straight line to 1.000 at 58, as the addendum says.</p>
+        </div>
+
+        <div class="section">
+            <h2>Sources</h2>
+            <ul class="note">
+                <li>Almond PR et al. <a href="https://doi.org/10.1118/1.598691">AAPM's TG-51 protocol for clinical reference dosimetry of high-energy photon and electron beams</a>. Med Phys 1999;26:1847.</li>
+                <li>McEwen M et al. <a href="https://doi.org/10.1118/1.4866223">Addendum to the AAPM's TG-51 protocol for clinical reference dosimetry of high-energy photon beams</a>. Med Phys 2014;41:041501.</li>
+            </ul>
         </div>
     </div>
 
     <div class="disclaimer-footer">
-        <strong>⚠️ Educational Purpose Only:</strong> This TG-51 calculator is for educational purposes. 
+        <strong>⚠️ Educational Purpose Only:</strong> This TG-51 calculator is for educational purposes.
         Clinical reference dosimetry must be performed with calibrated equipment and verified procedures.
         Always refer to the official AAPM TG-51 protocol document for clinical use.
     </div>
 
-    <script>
-        // Tab switching
-        function switchTab(tab) {
-            document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
-            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-            
-            if (tab === 'photon') {
-                document.querySelector('.tab-button:nth-child(1)').classList.add('active');
-                document.getElementById('photon-tab').classList.add('active');
+    <script type="module">
+        import { CHAMBERS, kQ, pTP, pIon, pPol, dRef, kR50 } from '../../js/viz/tg51-model.js';
+
+        const $ = id => document.getElementById(id), num = id => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : NaN; };
+        const show = (id, v, digits) => { $(id).textContent = Number.isFinite(v) ? v.toFixed(digits) : '–'; };
+        let beam = 'photon';
+
+        $('chamber').innerHTML = Object.entries(CHAMBERS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('') + '<option value="own">Another chamber (enter your own factors)</option>';
+        $('chamber').value = 'PTW30013';
+        const qualities = [63, 67, 73, 77, 81, 85];
+        $('kq-table').innerHTML = `<thead><tr><th>Chamber</th>${qualities.map(q => `<th>${q}</th>`).join('')}</tr></thead><tbody>${Object.entries(CHAMBERS).map(([k, c]) => `<tr><td>${c.name}</td>${qualities.map(q => `<td>${kQ(k, q).toFixed(3)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+        function pickChamber() {
+            const c = CHAMBERS[$('chamber').value];
+            $('own-kq').hidden = !!c;
+            $('kecal').value = c?.kEcal?.toFixed(3) ?? '';
+            $('kecal-note').textContent = c?.kEcal ? `${c.name}: ${c.kEcal.toFixed(3)} from TG-51 Table III. Cavity radius ${c.rCav.toFixed(3)} cm.` : 'TG-51 Table III has no value for this chamber. Enter one from another source to get a dose.';
+            update();
+        }
+
+        function update() {
+            const problems = [], warnings = [], photon = beam === 'photon', k = photon ? 'p' : 'e';
+            const need = (id, name, min = 0) => { const v = num(id); if (!(v > min)) problems.push(`Enter ${name}.`); return v; };
+            const ndw = need('ndw', 'N_D,w'), pelec = need('pelec', 'P_elec'), t = need('temperature', 'the water temperature', -1), p = need('pressure', 'the air pressure');
+            const ptp = pTP(t, p); show('ptp', ptp, 4);
+            if (p < 60 || p > 110) warnings.push('Check the air pressure. It should be in kPa.');
+
+            const vh = need(k + '-vh', 'the higher voltage'), vl = need(k + '-vl', 'the lower voltage'), hp = need(k + '-hp', 'the + reading at the higher voltage'), hm = need(k + '-hm', 'the − reading at the higher voltage'), lp = need(k + '-lp', 'the + reading at the lower voltage'), lm = need(k + '-lm', 'the − reading at the lower voltage');
+            const ratio = vh / vl; let pion = pIon(hp + hm, lp + lm, ratio); const ppol = pPol(hp, hm, hp);
+            if (vh > 0 && vl > 0 && ratio < 2) problems.push('The lower voltage must be half the higher one or less.');
+            else if (pion < 1) { warnings.push('The reading went up when the voltage was lowered, which recombination cannot do. P_ion is set to 1.000. Check the readings.'); pion = 1; }
+            else if (!(pion > 0) || pion > 1.05) warnings.push('P_ion is above 1.05. TG-51 says to use another chamber.');
+            show('r-pion', pion, 4); show('r-ppol', ppol, 4);
+
+            const mu = need(photon ? 'mu' : 'mue', 'the monitor units');
+            let q, m, numbers;
+            if (photon) {
+                const x = num('pdd'), own = $('chamber').value === 'own', prp = need('prp', 'P_rp');
+                q = own ? num('kq-own') : kQ($('chamber').value, x);
+                if (own && !(q > 0)) problems.push('Enter k_Q for your chamber.');
+                if (!own && q === null) problems.push('%dd(10)x must be between 58 and 86. There are no k_Q data outside that range.');
+                m = hp * ptp * pion * ppol * pelec * prp;
+                numbers = `M = ${[hp.toFixed(3), ptp.toFixed(4), pion.toFixed(4), ppol.toFixed(4), pelec.toFixed(4), prp.toFixed(4)].join(' × ')}`;
+                $('equation').innerHTML = 'D<sub>w</sub> = M × k<sub>Q</sub> × N<sub>D,w</sub>, with M = M<sub>raw</sub> × P<sub>TP</sub> × P<sub>ion</sub> × P<sub>pol</sub> × P<sub>elec</sub> × P<sub>rp</sub>';
+                $('depth-note').textContent = 'This is the dose at 10 cm depth. To get the dose at dmax, divide by the clinical percent depth dose (SSD setup) or TMR (SAD setup) at 10 cm.';
             } else {
-                document.querySelector('.tab-button:nth-child(2)').classList.add('active');
-                document.getElementById('electron-tab').classList.add('active');
+                const r50 = num('r50'), kr = kR50(r50), ke = num('kecal'), pgr = need('grad', 'the reading at d_ref + 0.5 r_cav') / hp;
+                show('dref', r50 > 0 ? dRef(r50) : NaN, 2); show('kr50', kr ?? NaN, 4);
+                if (kr === null) problems.push('R50 must be between 2 and 9 cm for this formula.');
+                if (!(ke > 0)) problems.push('Enter k_ecal. TG-51 has no value for this chamber.');
+                if (r50 <= 2.6) warnings.push('TG-51 requires a plane-parallel chamber at this energy.'); else if (r50 <= 4.3) warnings.push('TG-51 prefers a plane-parallel chamber at this energy.');
+                if (pgr < 0.95 || pgr > 1.05) warnings.push('P_gr is far from 1. Check the reading at the deeper position.');
+                q = kr * ke * pgr; m = hp * ptp * pion * ppol * pelec;
+                numbers = `M = ${[hp.toFixed(3), ptp.toFixed(4), pion.toFixed(4), ppol.toFixed(4), pelec.toFixed(4)].join(' × ')}, and k_Q = ${pgr.toFixed(4)} × ${(kr ?? NaN).toFixed(4)} × ${ke.toFixed(3)}`;
+                $('equation').innerHTML = 'D<sub>w</sub> = M × k<sub>Q</sub> × N<sub>D,w</sub>, with k<sub>Q</sub> = P<sub>gr</sub> × k′<sub>R50</sub> × k<sub>ecal</sub>';
+                $('depth-note').textContent = 'This is the dose at the reference depth. To get the dose at dmax, divide by the clinical percent depth dose at the reference depth.';
             }
+            const ready = !problems.length, dose = m * q * ndw * 100; // Gy to cGy
+            $('results-title').textContent = photon ? 'Photon Result' : 'Electron Result';
+            show('r-q', q === null ? NaN : q, 4); show('r-m', ready ? m : NaN, 3); show('r-dose', ready ? dose : NaN, 2); show('r-mu', ready ? dose / mu : NaN, 4);
+            $('numbers').textContent = ready ? `${numbers}. D_w = ${m.toFixed(3)} × ${q.toFixed(4)} × ${ndw.toFixed(4)} = ${dose.toFixed(2)} cGy` : '';
+            const nice = t => t.replace(/([PNkrdR])_(D,w|[A-Za-z]+)/g, '$1<sub>$2</sub>');
+            $('messages').innerHTML = [...problems.map(t => `<li class="problem">✕ ${nice(t)}</li>`), ...warnings.map(t => `<li>⚠ ${nice(t)}</li>`)].join('');
         }
 
-        // Update P_TP in real-time
-        function updatePTP() {
-            const temp = parseFloat(document.getElementById('temperature').value) || 22;
-            const pressure = parseFloat(document.getElementById('pressure').value) || 101.33;
-            
-            const ptp = ((273.2 + temp) / 295.2) * (101.33 / pressure);
-            document.getElementById('ptp-value').textContent = ptp.toFixed(4);
-            return ptp;
+        function pickBeam(name) {
+            beam = name;
+            for (const b of ['photon', 'electron']) { $(b + '-tab').hidden = b !== name; $('tab-' + b).classList.toggle('active', b === name); $('tab-' + b).setAttribute('aria-pressed', b === name); }
+            update();
         }
-
-        // Calculate averages for charge measurements
-        function updateAverages() {
-            const mhPlus = parseFloat(document.getElementById('mh-plus').value) || 0;
-            const mhMinus = parseFloat(document.getElementById('mh-minus').value) || 0;
-            const mlPlus = parseFloat(document.getElementById('ml-plus').value) || 0;
-            const mlMinus = parseFloat(document.getElementById('ml-minus').value) || 0;
-            
-            const mhAvg = (mhPlus + Math.abs(mhMinus)) / 2;
-            const mlAvg = (mlPlus + Math.abs(mlMinus)) / 2;
-            
-            document.getElementById('mh-avg').textContent = mhAvg.toFixed(3);
-            document.getElementById('ml-avg').textContent = mlAvg.toFixed(3);
-            
-            // Calculate P_ion (two-voltage method) per AAPM TG-51 Eq. (17)
-            // P_ion(V_H) = [1 - (V_H/V_L)] / [(M_H/M_L) - (V_H/V_L)]
-            // Reference voltages here: V_H = 300 V, V_L = 150 V  ->  V_H/V_L = 2
-            if (mlAvg > 0) {
-                const voltageRatio = 300 / 150;          // V_H / V_L
-                const chargeRatio = mhAvg / mlAvg;        // M_raw(V_H) / M_raw(V_L)
-                let pion = (1 - voltageRatio) / (chargeRatio - voltageRatio);
-
-                // Physical recombination correction is >= 1; guard against measurement noise
-                if (!isFinite(pion) || pion < 1) pion = 1.0;
-
-                document.getElementById('pion-result').textContent = pion.toFixed(4);
-
-                // Calculate P_pol per AAPM TG-51 Eq. (16)
-                // P_pol = |M_raw(+) - M_raw(-)| / (2 * M_raw)
-                // M_raw(+) and M_raw(-) are opposite-polarity readings (entered as magnitudes here),
-                // so |M(+) - M(-)| = |M(+)| + |M(-)|. M_raw is the reference-polarity reading (V_H, +).
-                const ppol = (Math.abs(mhPlus) + Math.abs(mhMinus)) / (2 * Math.abs(mhPlus));
-                document.getElementById('ppol-result').textContent = ppol.toFixed(4);
-            }
-        }
-
-        // Calculate k_Q based on beam quality
-        function calculateKQ() {
-            const pdd10 = parseFloat(document.getElementById('pdd10').value) || 66.5;
-            const chamber = document.getElementById('chamber-type').value;
-            
-            // Simplified k_Q lookup table (would be more comprehensive in practice)
-            const kqTable = {
-                'PTW30013': {
-                    58: 1.003, 60: 1.000, 63: 0.994, 65: 0.991,
-                    68: 0.985, 70: 0.982, 73: 0.975, 75: 0.972,
-                    78: 0.965, 80: 0.962
-                },
-                'Exradin-A12': {
-                    58: 1.002, 60: 0.999, 63: 0.993, 65: 0.990,
-                    68: 0.984, 70: 0.981, 73: 0.974, 75: 0.971,
-                    78: 0.964, 80: 0.961
-                },
-                'NE2571': {
-                    58: 1.004, 60: 1.001, 63: 0.995, 65: 0.992,
-                    68: 0.986, 70: 0.983, 73: 0.976, 75: 0.973,
-                    78: 0.966, 80: 0.963
-                }
-            };
-            
-            // Linear interpolation for k_Q
-            const chamberData = kqTable[chamber] || kqTable['PTW30013'];
-            const pddKeys = Object.keys(chamberData).map(Number).sort((a, b) => a - b);
-            
-            let kq = 0.990; // default
-            for (let i = 0; i < pddKeys.length - 1; i++) {
-                if (pdd10 >= pddKeys[i] && pdd10 <= pddKeys[i + 1]) {
-                    const x1 = pddKeys[i], x2 = pddKeys[i + 1];
-                    const y1 = chamberData[x1], y2 = chamberData[x2];
-                    kq = y1 + (pdd10 - x1) * (y2 - y1) / (x2 - x1);
-                    break;
-                }
-            }
-            
-            return kq;
-        }
-
-        // Main calculation for photon beams
-        function calculateTG51Photon() {
-            // Get all correction factors
-            const ptp = updatePTP();
-            updateAverages();
-
-            const pion = parseFloat(document.getElementById('pion-result').textContent) || 1.0025;
-            const ppol = parseFloat(document.getElementById('ppol-result').textContent) || 1.0003;
-            const pelec = parseFloat(document.getElementById('pelec').value) || 1.000;
-            const pgrad = parseFloat(document.getElementById('pgrad').value) || 1.000;
-
-            // Use dedicated final M_raw input (separate from Pion/Ppol table readings)
-            const mRaw = parseFloat(document.getElementById('mraw-final').value) || 10.0;
-            const mu = parseFloat(document.getElementById('mu-photon').value) || 100;
-
-            // Get calibration factors
-            const ndw = parseFloat(document.getElementById('ndw').value) || 0.0539;
-            const kq = calculateKQ();
-
-            // Calculate corrected charge
-            const mCorrected = mRaw * pion * ppol * pelec * pgrad * ptp;
-
-            // Calculate total dose then normalize per MU
-            const totalDoseCGy = mCorrected * kq * ndw * 100; // cGy total
-            const doseCGy = totalDoseCGy / mu; // cGy/MU
-
-            // Update results
-            document.getElementById('kq-result').textContent = kq.toFixed(4);
-            document.getElementById('mcorr-result').textContent = mCorrected.toFixed(3);
-            document.getElementById('dw-result').textContent = doseCGy.toFixed(4);
-            document.getElementById('dose-per-nc').textContent = (totalDoseCGy / mRaw).toFixed(4);
-
-            // Show full calculation
-            const calcString = `(${mRaw.toFixed(3)} nC × ${kq.toFixed(4)} × ${ndw.toFixed(4)} × ${pion.toFixed(4)} × ${ptp.toFixed(4)} × ${pelec.toFixed(4)} × ${ppol.toFixed(4)} × 100) / ${mu} MU = ${doseCGy.toFixed(4)} cGy/MU`;
-            document.getElementById('full-calculation').textContent = calcString;
-        }
-
-        // Calculate for electron beams
-        function calculateTG51Electron() {
-            const r50 = parseFloat(document.getElementById('r50').value) || 3.5;
-            const pgradE = parseFloat(document.getElementById('pgradE').value) || 0.985;
-
-            // Calculate d_ref
-            const dref = 0.6 * r50 - 0.1;
-            document.getElementById('dref-depth').value = dref.toFixed(1);
-
-            // Calculate k'_R50
-            const kr50 = 0.9905 + 0.0710 * Math.exp(-r50 / 3.67);
-            document.getElementById('kr50-value').textContent = kr50.toFixed(4);
-
-            // Use photon corrections as base
-            const ptp = updatePTP();
-            const pion = parseFloat(document.getElementById('pion-result').textContent) || 1.0025;
-            const ppol = parseFloat(document.getElementById('ppol-result').textContent) || 1.0003;
-            const pelec = parseFloat(document.getElementById('pelec').value) || 1.000;
-
-            // Use dedicated final M_raw and MU inputs
-            const mRaw = parseFloat(document.getElementById('mraw-final-e').value) || 10.0;
-            const mu = parseFloat(document.getElementById('mu-electron').value) || 100;
-            const ndw = parseFloat(document.getElementById('ndw').value) || 0.0539;
-
-            // Calculate corrected charge (including P_grad,E)
-            const mCorrected = mRaw * pion * ppol * pelec * pgradE * ptp;
-
-            // Calculate total dose then normalize per MU
-            const totalDoseCGy = mCorrected * kr50 * ndw * 100; // cGy total
-            const doseCGy = totalDoseCGy / mu; // cGy/MU
-
-            // Update results
-            document.getElementById('kq-result').textContent = kr50.toFixed(4);
-            document.getElementById('mcorr-result').textContent = mCorrected.toFixed(3);
-            document.getElementById('dw-result').textContent = doseCGy.toFixed(4);
-            document.getElementById('dose-per-nc').textContent = (totalDoseCGy / mRaw).toFixed(4);
-        }
-
-        // Event listeners
-        document.getElementById('temperature').addEventListener('input', updatePTP);
-        document.getElementById('pressure').addEventListener('input', updatePTP);
-        document.getElementById('mh-plus').addEventListener('input', updateAverages);
-        document.getElementById('mh-minus').addEventListener('input', updateAverages);
-        document.getElementById('ml-plus').addEventListener('input', updateAverages);
-        document.getElementById('ml-minus').addEventListener('input', updateAverages);
-        
-        // R50 calculation update
-        document.getElementById('r50').addEventListener('input', function() {
-            const r50 = parseFloat(this.value) || 3.5;
-            const dref = 0.6 * r50 - 0.1;
-            document.getElementById('dref-depth').value = dref.toFixed(1);
-            
-            const kr50 = 0.9905 + 0.0710 * Math.exp(-r50 / 3.67);
-            document.getElementById('kr50-value').textContent = kr50.toFixed(4);
-        });
-        
-        // Initialize
-        updatePTP();
-        updateAverages();
+        $('tab-photon').addEventListener('click', () => pickBeam('photon')); $('tab-electron').addEventListener('click', () => pickBeam('electron'));
+        $('chamber').addEventListener('change', pickChamber);
+        document.querySelectorAll('input').forEach(i => i.addEventListener('input', update));
+        pickChamber();
     </script>
 </body>
 </html>
