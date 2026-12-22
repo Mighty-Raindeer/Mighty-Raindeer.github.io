@@ -260,6 +260,7 @@
 
         .tab-container {
             display: flex;
+            flex-wrap: wrap;
             gap: 10px;
             margin-bottom: 20px;
             border-bottom: 2px solid var(--border-color);
@@ -521,7 +522,9 @@
             <div class="card">
                 <h2>α/β Ratio Reference Values</h2>
                 <p style="color: var(--text-secondary); margin-bottom: 20px;">
-                    Reference values for alpha/beta ratios used in radiobiological calculations. Lower α/β indicates greater fractionation sensitivity.
+                    Lower α/β means greater sensitivity to fraction size. Ranges in brackets are 95% confidence limits, where the source gives them.
+                    Values come from <a href="https://radonc.utoronto.ca/media/2690/download" style="color: var(--accent-hover);">Joiner, Basic Clinical Radiobiology, Table 10.1</a>,
+                    except cervix, most solid tumors, brain, kidney, rectum, bladder, liver, heart and bone marrow. Those are commonly quoted values that have not been checked against a source.
                 </p>
 
                 <div class="table-container">
@@ -538,27 +541,27 @@
                         <tbody>
                             <tr>
                                 <td>Melanoma</td>
-                                <td>0.6 - 2</td>
+                                <td>0.6 (−1.1 to 2.5)</td>
                                 <td>Very High</td>
-                                <td>Benefits from hypofractionation</td>
+                                <td>Uncertain, but suggests a benefit from larger fractions</td>
                             </tr>
                             <tr>
                                 <td>Prostate Cancer</td>
-                                <td>1.5 - 2</td>
+                                <td>2.7 (1.6 to 3.8)</td>
                                 <td>Very High</td>
-                                <td>Ideal for hypofractionation/SBRT</td>
+                                <td>Values near 1.5 are also widely used, and this calculator uses 1.5</td>
                             </tr>
                             <tr>
                                 <td>Breast Cancer</td>
-                                <td>3.5 - 4</td>
+                                <td>3.5 (1.2 to 5.7)</td>
                                 <td>High</td>
                                 <td>Moderate hypofractionation effective</td>
                             </tr>
                             <tr>
                                 <td>Sarcomas</td>
-                                <td>~4</td>
+                                <td>0.4 (−1.4 to 5.4)</td>
                                 <td>High</td>
-                                <td>Variable by subtype</td>
+                                <td>Liposarcoma only. Very uncertain</td>
                             </tr>
                             <tr>
                                 <td>Cervix</td>
@@ -568,15 +571,15 @@
                             </tr>
                             <tr>
                                 <td>Head & Neck SCC</td>
-                                <td>10</td>
+                                <td>10.5 (6.5 to 29)</td>
                                 <td>Low</td>
                                 <td>Conventional fractionation</td>
                             </tr>
                             <tr>
                                 <td>Lung (NSCLC)</td>
-                                <td>10</td>
+                                <td>8.2 (7.0 to 9.4)</td>
                                 <td>Low</td>
-                                <td>Standard fractionation or SBRT for early stage</td>
+                                <td>Early stage. SBRT is common here</td>
                             </tr>
                             <tr>
                                 <td>Most Solid Tumors</td>
@@ -606,7 +609,7 @@
                             </tr>
                             <tr>
                                 <td>Spinal Cord</td>
-                                <td>2</td>
+                                <td>under 3.3</td>
                                 <td>Late</td>
                                 <td>Critical - myelopathy risk</td>
                             </tr>
@@ -618,7 +621,7 @@
                             </tr>
                             <tr>
                                 <td>Lung</td>
-                                <td>3 - 4</td>
+                                <td>3.1 to 4.0</td>
                                 <td>Late</td>
                                 <td>Pneumonitis, fibrosis</td>
                             </tr>
@@ -648,7 +651,7 @@
                             </tr>
                             <tr>
                                 <td>Skin/Mucosa</td>
-                                <td>>10</td>
+                                <td>8 to 15</td>
                                 <td>Early</td>
                                 <td>Acute reactions, recoverable</td>
                             </tr>
@@ -669,12 +672,13 @@
             <div class="card">
                 <h2>Organ Dose Tolerance Limits</h2>
                 <p style="color: var(--text-secondary); margin-bottom: 20px;">
-                    Reference tolerance doses for conventional fractionation (1.8-2 Gy/fx). TD5/5 = 5% complication risk at 5 years. TD50/5 = 50% complication risk at 5 years.
+                    TD5/5 is the dose with a 5% risk of a complication within 5 years, and TD50/5 the dose with a 50% risk, both at 1.8 to 2 Gy per fraction.
+                    These are the 1991 Emami estimates. The checker also shows the newer QUANTEC limits, which are often different.
                 </p>
 
                 <div class="form-group">
                     <label>Check Organ Dose:</label>
-                    <select id="organ-select" onchange="calculator.checkTolerance()">
+                    <select id="organ-select" onchange="calculator.pickOrgan()">
                         <option value="spinal-cord">Spinal Cord</option>
                         <option value="brainstem">Brainstem</option>
                         <option value="optic-nerve">Optic Nerve</option>
@@ -689,9 +693,20 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Delivered Dose:</label>
+                    <label for="organ-dose">Total dose to the organ:</label>
                     <div class="input-with-unit">
-                        <input type="number" id="organ-dose" value="45" step="0.1" min="0" onchange="calculator.checkTolerance()">
+                        <input type="number" id="organ-dose" value="45" step="0.1" min="0" oninput="calculator.checkTolerance()">
+                        <span class="unit-label">Gy</span>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="organ-fractions">Number of fractions:</label>
+                    <input type="number" id="organ-fractions" value="25" step="1" min="1" oninput="calculator.checkTolerance()">
+                </div>
+                <div class="form-group">
+                    <label for="organ-ab">α/β for this organ (assumed, change it if you have a better value):</label>
+                    <div class="input-with-unit">
+                        <input type="number" id="organ-ab" value="2" step="0.1" min="0.1" oninput="calculator.checkTolerance()">
                         <span class="unit-label">Gy</span>
                     </div>
                 </div>
@@ -704,7 +719,11 @@
                     </div>
                     <div class="result-row">
                         <span class="result-label">Delivered Dose:</span>
-                        <span class="result-value" id="tolerance-dose">45.0 Gy</span>
+                        <span class="result-value" id="tolerance-dose">–</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">Same effect at 2 Gy per fraction (EQD2):</span>
+                        <span class="result-value" id="tolerance-eqd2">–</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">TD5/5:</span>
@@ -717,13 +736,13 @@
                     <div class="result-row">
                         <span class="result-label">Status:</span>
                         <span class="result-value" id="tolerance-status">
-                            <span class="tolerance-status status-safe">SAFE</span>
+                            
                         </span>
                     </div>
                     <div style="margin-top: 15px; padding: 10px; background: var(--bg-secondary); border-radius: 4px;">
                         <div style="font-size: 0.9rem; color: var(--text-secondary);" id="tolerance-notes">
-                            Dose is below TD5/5 - minimal risk of complications.
                         </div>
+                        <div style="font-size: 0.9rem; margin-top: 8px;" id="tolerance-quantec"></div>
                     </div>
                 </div>
 
@@ -855,7 +874,7 @@
                             <tr>
                                 <td><strong>Small Intestine</strong></td>
                                 <td>Whole</td>
-                                <td>45</td>
+                                <td>40</td>
                                 <td>55</td>
                                 <td>Obstruction, perforation, fistula</td>
                             </tr>
@@ -880,6 +899,7 @@
                         <li>Serial organs (spinal cord, optic nerve): Maximum point dose is critical</li>
                         <li>Parallel organs (lung, kidney, liver): Mean dose and volume parameters matter</li>
                         <li>Modern guidelines (QUANTEC, HyTEC) provide dose-volume constraints beyond simple TD values</li>
+                        <li>Sources: <a href="https://en.wikibooks.org/wiki/Radiation_Oncology/Toxicity/Emami" style="color: var(--accent-hover);">Emami 1991, as reproduced by Wikibooks</a> and the <a href="https://www.jastro.or.jp/medicalpersonnel/guideline/12appended.pdf" style="color: var(--accent-hover);">QUANTEC summary table, as reproduced by JASTRO</a></li>
                     </ul>
                 </div>
             </div>
@@ -918,70 +938,90 @@
                 td5: 50,
                 td50: 70,
                 notes: 'Maximum point dose critical. Myelopathy is a severe, irreversible complication.',
-                endpoint: 'Myelitis/Necrosis'
+                endpoint: 'Myelitis/Necrosis',
+                ab: 2,
+                quantec: 'maximum 50 Gy: 0.2% myelopathy; 60 Gy: 6%; 69 Gy: 50%.'
             },
             'brainstem': {
                 name: 'Brainstem',
                 td5: 50,
                 td50: 65,
                 notes: 'Critical structure. Necrosis can be fatal. Maximum point dose must be limited.',
-                endpoint: 'Necrosis/Infarction'
+                endpoint: 'Necrosis/Infarction',
+                ab: 2,
+                quantec: 'maximum below 54 Gy: under 5% risk.'
             },
             'optic-nerve': {
                 name: 'Optic Nerve/Chiasm',
                 td5: 50,
                 td50: 65,
                 notes: 'Optic neuropathy results in permanent vision loss. Maximum dose critical.',
-                endpoint: 'Blindness'
+                endpoint: 'Blindness',
+                ab: 2,
+                quantec: 'maximum below 55 Gy: under 3% risk; 55 to 60 Gy: 3 to 7%; above 60 Gy: more than 7 to 20%.'
             },
             'lens': {
                 name: 'Lens',
                 td5: 10,
                 td50: 18,
                 notes: 'Very radiosensitive. Cataracts can develop even at low doses, but are treatable.',
-                endpoint: 'Cataract Formation'
+                endpoint: 'Cataract Formation',
+                ab: 3,
+                quantec: null
             },
             'lung': {
                 name: 'Lung (Whole)',
                 td5: 17.5,
                 td50: 24.5,
                 notes: 'Radiation pneumonitis risk. Mean lung dose and V20 are important predictors.',
-                endpoint: 'Pneumonitis'
+                endpoint: 'Pneumonitis',
+                ab: 3,
+                quantec: 'mean dose to both lungs 7 Gy: 5% pneumonitis; 13 Gy: 10%; 20 Gy: 20%.'
             },
             'heart': {
                 name: 'Heart (Whole)',
                 td5: 40,
                 td50: 50,
                 notes: 'Pericarditis and late cardiac events. Mean heart dose should be minimized.',
-                endpoint: 'Pericarditis'
+                endpoint: 'Pericarditis',
+                ab: 3,
+                quantec: 'mean dose to the pericardium below 26 Gy: under 15% pericarditis.'
             },
             'kidney': {
                 name: 'Kidney (Whole)',
                 td5: 23,
                 td50: 28,
-                notes: 'Radiation nephropathy. Mean dose <18 Gy (QUANTEC) for both kidneys.',
-                endpoint: 'Nephritis'
+                notes: 'Radiation nephropathy. Mean dose to both kidneys matters most.',
+                endpoint: 'Nephritis',
+                ab: 3,
+                quantec: 'mean dose to both kidneys below 15 to 18 Gy: under 5% risk.'
             },
             'liver': {
                 name: 'Liver (Whole)',
                 td5: 30,
                 td50: 40,
                 notes: 'Radiation-induced liver disease (RILD). Mean liver dose critical.',
-                endpoint: 'Hepatitis/Failure'
+                endpoint: 'Hepatitis/Failure',
+                ab: 3,
+                quantec: 'mean dose below 30 to 32 Gy: under 5% liver disease, if the liver was healthy before.'
             },
             'rectum': {
                 name: 'Rectum (Whole)',
                 td5: 60,
                 td50: 80,
                 notes: 'Late rectal toxicity includes bleeding, urgency, incontinence. V50-V70 important.',
-                endpoint: 'Proctitis/Bleeding'
+                endpoint: 'Proctitis/Bleeding',
+                ab: 3,
+                quantec: 'V70 below 20% and V50 below 50%: under 15% grade 2 or worse, under 10% grade 3 or worse.'
             },
             'bladder': {
                 name: 'Bladder (Whole)',
                 td5: 65,
                 td50: 80,
                 notes: 'Chronic cystitis, reduced capacity. Generally tolerates moderate doses well.',
-                endpoint: 'Contracture/Cystitis'
+                endpoint: 'Contracture/Cystitis',
+                ab: 3,
+                quantec: 'maximum below 65 Gy: under 6% grade 3 or worse (bladder cancer).'
             }
         };
 
@@ -1041,19 +1081,20 @@
                 const totalDose = parseFloat(document.getElementById('total-dose').value);
                 const numFractions = parseFloat(document.getElementById('num-fractions').value);
                 const dosePerFraction = totalDose / numFractions;
-                document.getElementById('dose-per-fraction').value = dosePerFraction.toFixed(2);
-                this.calculate();
+                document.getElementById('dose-per-fraction').value = +dosePerFraction.toFixed(4);
+                this.calculate(totalDose);
             }
 
-            calculate() {
+            calculate(typedTotal) {
                 // Get inputs
                 const numFractions = parseFloat(document.getElementById('num-fractions').value);
-                const dosePerFraction = parseFloat(document.getElementById('dose-per-fraction').value);
-                const totalDose = numFractions * dosePerFraction;
+                // A typed total is kept as it is; dose per fraction then follows from it without rounding
+                const dosePerFraction = typedTotal ? typedTotal / numFractions : parseFloat(document.getElementById('dose-per-fraction').value);
+                const totalDose = typedTotal || numFractions * dosePerFraction;
                 const alphabeta = this.getAlphaBeta();
 
                 // Update total dose display
-                document.getElementById('total-dose').value = totalDose.toFixed(1);
+                document.getElementById('total-dose').value = +totalDose.toFixed(2);
 
                 // Calculate BED and EQD2
                 const bed = totalDose * (1 + dosePerFraction / alphabeta);
@@ -1064,7 +1105,7 @@
                 document.getElementById('result-alphabeta').textContent = alphabeta.toFixed(1) + ' Gy';
                 document.getElementById('result-total').textContent = totalDose.toFixed(1) + ' Gy';
                 document.getElementById('result-fractionation').textContent =
-                    `${numFractions} × ${dosePerFraction.toFixed(1)} Gy`;
+                    `${numFractions} × ${+dosePerFraction.toFixed(2)} Gy`;
                 document.getElementById('result-bed').textContent = bed.toFixed(1) + ' Gy';
                 document.getElementById('result-eqd2').textContent = eqd2.toFixed(1) + ' Gy';
 
@@ -1137,34 +1178,43 @@
                 document.getElementById('comp-sbrt-eqd2').textContent = sbrt_eqd2.toFixed(1) + ' Gy';
             }
 
+            pickOrgan() {
+                document.getElementById('organ-ab').value = organToleranceData[document.getElementById('organ-select').value].ab;
+                this.checkTolerance();
+            }
+
+            // The limits hold at about 2 Gy per fraction, so the dose is converted to EQD2 before comparing
             checkTolerance() {
-                const organ = document.getElementById('organ-select').value;
-                const dose = parseFloat(document.getElementById('organ-dose').value);
-                const data = organToleranceData[organ];
-
-                document.getElementById('tolerance-organ').textContent = data.name;
-                document.getElementById('tolerance-dose').textContent = dose.toFixed(1) + ' Gy';
-                document.getElementById('tolerance-td5').textContent = data.td5 + ' Gy';
-                document.getElementById('tolerance-td50').textContent = data.td50 + ' Gy';
-
-                let status, statusClass, notes;
-                if (dose < data.td5) {
-                    status = 'SAFE';
-                    statusClass = 'status-safe';
-                    notes = `Dose is below TD5/5 (${data.td5} Gy) - minimal risk (<5%) of ${data.endpoint.toLowerCase()}.`;
-                } else if (dose >= data.td5 && dose < data.td50) {
-                    status = 'WARNING';
-                    statusClass = 'status-warning';
-                    notes = `Dose is between TD5/5 and TD50/5 - moderate risk (5-50%) of ${data.endpoint.toLowerCase()}. ${data.notes}`;
-                } else {
-                    status = 'DANGER';
-                    statusClass = 'status-danger';
-                    notes = `Dose exceeds TD50/5 (${data.td50} Gy) - high risk (>50%) of ${data.endpoint.toLowerCase()}. ${data.notes}`;
+                const data = organToleranceData[document.getElementById('organ-select').value];
+                const value = id => parseFloat(document.getElementById(id).value), set = (id, t) => { document.getElementById(id).textContent = t; };
+                const dose = value('organ-dose'), n = value('organ-fractions'), ab = value('organ-ab');
+                set('tolerance-organ', data.name);
+                set('tolerance-td5', data.td5 + ' Gy');
+                set('tolerance-td50', data.td50 + ' Gy');
+                set('tolerance-quantec', 'QUANTEC, at 1.8 to 2 Gy per fraction: ' + (data.quantec || 'no limit for this organ.'));
+                if (!(dose >= 0 && n >= 1 && ab > 0)) {
+                    set('tolerance-dose', '–'); set('tolerance-eqd2', '–'); set('tolerance-status', '');
+                    set('tolerance-notes', 'Enter a dose, a number of fractions and an α/β ratio.');
+                    return;
                 }
-
-                document.getElementById('tolerance-status').innerHTML =
-                    `<span class="tolerance-status ${statusClass}">${status}</span>`;
-                document.getElementById('tolerance-notes').textContent = notes;
+                const d = dose / n, eqd2 = dose * (d + ab) / (2 + ab);
+                set('tolerance-dose', `${+dose.toFixed(1)} Gy in ${n} × ${+d.toFixed(2)} Gy`);
+                set('tolerance-eqd2', eqd2.toFixed(1) + ' Gy');
+                let status, statusClass, notes;
+                const harm = data.endpoint.toLowerCase();
+                if (eqd2 < data.td5) {
+                    status = 'Below TD5/5'; statusClass = 'status-safe';
+                    notes = `The 1991 estimate is under 5% risk of ${harm} at 5 years. That is not zero, and the irradiated volume, earlier treatment and drugs also matter. ${data.notes}`;
+                } else if (eqd2 < data.td50) {
+                    status = 'Between TD5/5 and TD50/5'; statusClass = 'status-warning';
+                    notes = `The 1991 estimate is 5 to 50% risk of ${harm} at 5 years. ${data.notes}`;
+                } else {
+                    status = 'At or above TD50/5'; statusClass = 'status-danger';
+                    notes = `The 1991 estimate is 50% risk or more of ${harm} at 5 years. ${data.notes}`;
+                }
+                if (d > 5) notes += ' With fractions this large the conversion is uncertain. Use limits published for SBRT or SRS instead.';
+                document.getElementById('tolerance-status').innerHTML = `<span class="tolerance-status ${statusClass}">${status}</span>`;
+                set('tolerance-notes', notes);
             }
         }
 
