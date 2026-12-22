@@ -59,7 +59,7 @@
         .control-group h3 {
             margin: 0 0 10px 0;
             font-size: 16px;
-            color: #333;
+            color: var(--accent-primary);
         }
 
         .tools {
@@ -71,7 +71,9 @@
         .tool-button {
             padding: 8px 16px;
             border: 1px solid var(--border-color);
-            background: white;
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font: inherit;
             border-radius: 4px;
             cursor: pointer;
             display: flex;
@@ -80,9 +82,9 @@
         }
 
         .tool-button.active {
-            background: var(--primary-color);
-            color: white;
-            border-color: var(--primary-color);
+            background: var(--accent-primary);
+            color: #07111f;
+            border-color: var(--accent-primary);
         }
 
         .slider-container {
@@ -251,9 +253,38 @@
                 font-size: 1rem;
             }
         }
-        canvas {
+        .viewer-canvas {
+            min-width: 0;
+            align-self: flex-start;
+            background: #000;
+        }
+
+        #ctCanvas {
+            display: block;
             width: 100%;
-            height: 100%;
+            aspect-ratio: 1;
+            cursor: crosshair;
+        }
+
+        #ctCanvas[data-tool="pan"] { cursor: grab; }
+        #ctCanvas[data-tool="pan"].dragging { cursor: grabbing; }
+
+        .viewer-status {
+            min-height: 1.4em;
+            padding: 8px 12px;
+            background: var(--bg-secondary);
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tools { flex-wrap: wrap; }
+
+        @media (max-width: 768px) {
+            body { padding: 1rem; }
+            .viewer-layout { flex-direction: column; }
+            .viewer-canvas { align-self: stretch; flex: none; }
+            .controls { padding: 0; }
         }
     </style>
 </head>
@@ -270,7 +301,8 @@
 
         <div class="viewer-layout">
             <div class="viewer-canvas">
-                <canvas id="ctCanvas"></canvas>
+                <canvas id="ctCanvas" data-tool="pan"></canvas>
+                <div class="viewer-status" id="viewerStatus"></div>
             </div>
             
             <div class="controls">
@@ -296,6 +328,10 @@
                           Measure
                       </button>
                   </div>
+                  <div class="tools">
+                      <button class="tool-button" type="button" id="resetView">Reset view</button>
+                      <button class="tool-button" type="button" id="clearMarks">Clear marks</button>
+                  </div>
               </div>
                 
                 <div class="control-group">
@@ -319,6 +355,13 @@
                 
                 <div class="control-group">
                     <h3>Navigation</h3>
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Zoom</span>
+                            <span id="zoomValue">1.0×</span>
+                        </div>
+                        <input type="range" min="1" max="8" step="0.1" value="1" class="slider" id="zoomSlider" aria-label="Zoom">
+                    </div>
                     <div class="slider-container">
                         <div class="slider-label">
                             <span>Slice</span>
@@ -381,7 +424,9 @@ class CTViewer {
         this.currentDataset = 'phantom';
         this.measurements = [];
         this.currentMeasurement = null;
-        this.pixelSpacing = { x: 0.5, y: 0.5 };
+        this.pixelSpacing = null; // mm per pixel from the DICOM header, or null if it has none
+        this.view = { zoom: 1, x: 0, y: 0 }; // x, y: pan in image pixels
+        this.slab = document.createElement('canvas'); // the windowed slice at native resolution
         
         // DICOM-specific properties
         this.dicomData = null;
@@ -405,20 +450,22 @@ class CTViewer {
     }
 
     initializeCanvas() {
-        // Initialize with default size, will be updated when DICOM loads
-        this.canvas.width = 512;  // default width
-        this.canvas.height = 512; // default height
+        new ResizeObserver(() => this.draw()).observe(this.canvas);
     }
 
     setupEventListeners() {
         // Dataset selector
         const datasetSelect = document.getElementById('datasetSelect');
+        const sliceSlider = document.getElementById('sliceSlider');
         if (datasetSelect) {
             datasetSelect.addEventListener('change', (e) => {
                 console.log('Changing dataset to:', e.target.value);
                 this.currentDataset = e.target.value;
                 this.rois = [];
                 this.measurements = [];
+                this.currentSlice = 0;
+                if (sliceSlider) sliceSlider.value = 0;
+                this.resetView();
                 this.loadDataset();
             });
         } else {
@@ -446,7 +493,6 @@ class CTViewer {
         }
 
         // Slice navigation
-        const sliceSlider = document.getElementById('sliceSlider');
         if (sliceSlider) {
             sliceSlider.addEventListener('input', async (e) => {
                 this.currentSlice = parseInt(e.target.value);
@@ -459,23 +505,55 @@ class CTViewer {
         }
 
         // Tool selection
-        document.querySelectorAll('.tool-button').forEach(button => {
-            button.addEventListener('click', (e) => {
-                document.querySelectorAll('.tool-button').forEach(b => 
-                    b.classList.remove('active'));
-                button.classList.add('active');
-                this.currentTool = button.dataset.tool;
+        const toolButtons = document.querySelectorAll('.tool-button[data-tool]');
+        const setTool = tool => {
+            this.currentTool = this.canvas.dataset.tool = tool;
+            toolButtons.forEach(b => {
+                b.classList.toggle('active', b.dataset.tool === tool);
+                b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
             });
+            this.updateTouchAction();
+            this.showStatus();
+        };
+        toolButtons.forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+        setTool('pan');
+
+        document.getElementById('zoomSlider').addEventListener('input', e => this.setZoom(+e.target.value));
+        document.getElementById('resetView').addEventListener('click', () => this.resetView());
+        document.getElementById('clearMarks').addEventListener('click', () => {
+            this.rois = [];
+            this.measurements = [];
+            this.draw();
         });
 
-        // Canvas interactions
-        this.canvas.addEventListener('mousedown', this.handleMouseDown.bind(this));
-        this.canvas.addEventListener('mousemove', this.handleMouseMove.bind(this));
-        this.canvas.addEventListener('mouseup', this.handleMouseUp.bind(this));
-        this.canvas.addEventListener('mouseleave', this.handleMouseUp.bind(this));
+        // Canvas interactions (mouse, pen and touch)
+        this.canvas.addEventListener('pointerdown', this.handlePointerDown.bind(this));
+        this.canvas.addEventListener('pointermove', this.handlePointerMove.bind(this));
+        this.canvas.addEventListener('pointerup', this.handlePointerUp.bind(this));
+        this.canvas.addEventListener('pointercancel', () => this.cancelDrag());
+        this.canvas.addEventListener('pointerleave', () => { if (!this.isDrawing) this.showStatus(); });
+    }
+
+    setZoom(zoom) {
+        this.view.zoom = zoom;
+        document.getElementById('zoomSlider').value = zoom;
+        document.getElementById('zoomValue').textContent = zoom.toFixed(1) + '×';
+        this.updateTouchAction();
+        this.draw();
+    }
+
+    resetView() {
+        this.view.x = this.view.y = 0;
+        this.setZoom(1);
+    }
+
+    // On a phone, let a swipe scroll the page unless it is needed for drawing or for panning a zoomed image
+    updateTouchAction() {
+        this.canvas.style.touchAction = this.currentTool === 'pan' && this.view.zoom === 1 ? 'pan-y' : 'none';
     }
 
     async loadDataset() {
+      const request = this.datasetRequest = (this.datasetRequest || 0) + 1;
       try {
         const basePath = this.datasetPaths[this.currentDataset];
         if (!basePath) {
@@ -495,6 +573,7 @@ class CTViewer {
             // Load first slice
             const success = await this.loadSlice(0);
             if (!success) {
+                if (request !== this.datasetRequest) return;
                 throw new Error('Failed to load initial slice');
             }
             
@@ -510,6 +589,7 @@ class CTViewer {
             }
             
             this.draw();
+            this.showStatus();
           } catch (error) {
         console.error('Error loading dataset:', error);
         console.log('Full requested path:', window.location.origin + this.datasetPaths[this.currentDataset] + '/files.json');
@@ -521,6 +601,7 @@ class CTViewer {
 
 // Make sure this loadSlice method is defined in your class
 async loadSlice(index) {
+    const request = this.sliceRequest = (this.sliceRequest || 0) + 1;
     try {
         const basePath = this.datasetPaths[this.currentDataset];
         const fileName = this.sliceFiles[index];
@@ -538,8 +619,11 @@ async loadSlice(index) {
             throw new Error(`Failed to load slice: ${dicomResponse.statusText}`);
         }
         
+        if (request !== this.sliceRequest) return false; // a newer slice was asked for meanwhile
+
         // Get the binary data as ArrayBuffer
         const dicomBuffer = await dicomResponse.arrayBuffer();
+        if (request !== this.sliceRequest) return false;
         console.log('Received buffer size:', dicomBuffer.byteLength);
         
         try {
@@ -560,16 +644,15 @@ async loadSlice(index) {
             // Get image properties
             const rows = dicomData.uint16('x00280010');
             const columns = dicomData.uint16('x00280011');
-            const pixelSpacing = dicomData.string('x00280030')?.split('\\').map(Number) || [1, 1];
+            // Pixel Spacing (0028,0030) is row spacing then column spacing, in mm. No default: a guess would give false lengths
+            const spacing = dicomData.string('x00280030')?.split('\\').map(Number);
+            const hasSpacing = spacing?.length === 2 && spacing.every(v => v > 0);
             
             this.dicomData = {
                 rows,
                 columns,
                 pixelData: pixels,
-                pixelSpacing: {
-                    x: pixelSpacing[1],
-                    y: pixelSpacing[0]
-                },
+                pixelSpacing: hasSpacing ? { x: spacing[1], y: spacing[0] } : null,
                 windowCenter: dicomData.floatString('x00281050') || this.windowLevel,
                 windowWidth: dicomData.floatString('x00281051') || this.windowWidth,
                 rescaleIntercept: dicomData.floatString('x00281052') || 0,
@@ -643,168 +726,184 @@ getPixelValue(x, y) {
         
         return { mean, stdDev };
     }
-            
-            handleMouseDown(e) {
-    const rect = this.canvas.getBoundingClientRect();
-    // Convert screen coordinates to canvas coordinates
-    const scaleX = this.canvas.width / rect.width;
-    const scaleY = this.canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-    
-    if (this.currentTool === 'roi') {
-        this.isDrawing = true;
-        this.currentROI = { x, y, radius: 0 };
-    } else if (this.currentTool === 'measure') {
-        this.isDrawing = true;
-        this.currentMeasurement = { x1: x, y1: y, x2: x, y2: y };
-    }
-}
 
-handleMouseMove(e) {
-    if (!this.isDrawing || !this.canvas) return;
-    
-    const rect = this.canvas.getBoundingClientRect();
-    const scaleX = this.canvas.width / rect.width;
-    const scaleY = this.canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-    
-    if (this.currentTool === 'roi' && this.currentROI) {
-        const dx = x - this.currentROI.x;
-        const dy = y - this.currentROI.y;
-        this.currentROI.radius = Math.sqrt(dx*dx + dy*dy);
-        this.draw(); // Redraw everything in one go
+    // ── View ─────────────────────────────────────────────────────────────────
+    /** Where the slice sits on the canvas, in CSS pixels. Pixels keep their true shape if row and column spacing differ. */
+    layout() {
+        const { columns, rows } = this.dicomData, sp = this.pixelSpacing || { x: 1, y: 1 };
+        const W = this.canvas.clientWidth, H = this.canvas.clientHeight, v = this.view;
+        const perMm = Math.min(W / (columns * sp.x), H / (rows * sp.y)) * v.zoom, sx = perMm * sp.x, sy = perMm * sp.y;
+        // Keep the image centre inside the frame so it can't be lost
+        v.x = Math.max(-columns / 2, Math.min(columns / 2, v.x));
+        v.y = Math.max(-rows / 2, Math.min(rows / 2, v.y));
+        return { W, H, sx, sy, left: W / 2 + (v.x - columns / 2) * sx, top: H / 2 + (v.y - rows / 2) * sy };
     }
-}
 
-handleMouseUp(e) {
-    if (this.isDrawing && this.currentROI && this.currentTool === 'roi') {
-        // Only add ROI if it has a meaningful radius
-        if (this.currentROI.radius > 2) { // Minimum size threshold
-            const stats = this.calculateROIStatistics(this.currentROI);
-            if (stats) {
-                this.rois.push({
-                    ...this.currentROI,
-                    ...stats
-                });
-            }
+    /** Pointer position in image pixels. */
+    toImage(e) {
+        const r = this.canvas.getBoundingClientRect(), l = this.layout();
+        return { x: (e.clientX - r.left - l.left) / l.sx, y: (e.clientY - r.top - l.top) / l.sy };
+    }
+
+    inImage(p) {
+        return p.x >= 0 && p.y >= 0 && p.x < this.dicomData.columns && p.y < this.dicomData.rows;
+    }
+
+    clampToImage(p) {
+        return { x: Math.max(0, Math.min(this.dicomData.columns, p.x)), y: Math.max(0, Math.min(this.dicomData.rows, p.y)) };
+    }
+
+    /** Length of a measurement: mm when the file gives a pixel spacing, otherwise pixels. */
+    measureText(m) {
+        const dx = m.x2 - m.x1, dy = m.y2 - m.y1, sp = this.pixelSpacing;
+        return sp ? `${Math.hypot(dx * sp.x, dy * sp.y).toFixed(1)} mm` : `${Math.hypot(dx, dy).toFixed(1)} px`;
+    }
+
+    showStatus(p) {
+        const out = document.getElementById('viewerStatus');
+        if (!this.dicomData) { out.textContent = ''; return; }
+        const sp = this.pixelSpacing;
+        const scale = sp ? `Pixel spacing ${sp.x.toFixed(3)} × ${sp.y.toFixed(3)} mm` : 'No pixel spacing in this file, so lengths are in pixels';
+        const hint = { pan: 'Drag to pan', roi: 'Drag out from the centre of a region', measure: 'Drag between two points' }[this.currentTool];
+        out.textContent = `${p && this.inImage(p) ? `${this.getPixelValue(p.x, p.y).toFixed(0)} HU` : hint} · ${scale}`;
+    }
+
+    // ── Pointer tools ────────────────────────────────────────────────────────
+    handlePointerDown(e) {
+        if (!this.dicomData || e.button !== 0 || this.isDrawing) return;
+        const p = this.toImage(e);
+        if (this.currentTool !== 'pan' && !this.inImage(p)) return;
+        this.isDrawing = true;
+        this.canvas.setPointerCapture(e.pointerId);
+        if (this.currentTool === 'pan') {
+            this.panStart = { cx: e.clientX, cy: e.clientY, x: this.view.x, y: this.view.y };
+            this.canvas.classList.add('dragging');
+        } else if (this.currentTool === 'roi') {
+            this.currentROI = { ...p, radius: 0 };
+        } else {
+            this.currentMeasurement = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
         }
     }
-    
-    this.isDrawing = false;
-    this.currentROI = null;
-    this.draw(); // Final redraw
-}
-           
-            drawROI(roi, stats) {
-                this.ctx.beginPath();
-                this.ctx.strokeStyle = 'red';
-                this.ctx.lineWidth = 2;
-                this.ctx.arc(roi.x, roi.y, roi.radius, 0, 2 * Math.PI);
-                this.ctx.stroke();
-                
-                if (stats) {
-                    // Draw ROI measurements
-                    this.ctx.fillStyle = 'white';
-                    this.ctx.fillRect(roi.x + 10, roi.y - 30, 160, 40);
-                    this.ctx.fillStyle = 'black';
-                    this.ctx.font = '12px Arial';
-                    this.ctx.fillText(`Mean: ${roi.mean.toFixed(1)} HU`, roi.x + 15, roi.y - 15);
-                    this.ctx.fillText(`StdDev: ${roi.stdDev.toFixed(1)} HU`, roi.x + 15, roi.y - 2);
-                }
-            }
 
-            drawMeasurement(measurement) {
-                this.ctx.beginPath();
-                this.ctx.strokeStyle = '#00ff00';
-                this.ctx.lineWidth = 2;
-                this.ctx.moveTo(measurement.x1, measurement.y1);
-                this.ctx.lineTo(measurement.x2, measurement.y2);
-                this.ctx.stroke();
-                
-                if (measurement.distance !== undefined) {
-                    const midX = (measurement.x1 + measurement.x2) / 2;
-                    const midY = (measurement.y1 + measurement.y2) / 2;
-                    
-                    this.ctx.fillStyle = 'white';
-                    this.ctx.fillRect(midX - 40, midY - 10, 80, 20);
-                    this.ctx.fillStyle = 'black';
-                    this.ctx.font = '12px Arial';
-                    this.ctx.fillText(`${measurement.distance.toFixed(1)} mm`, midX - 35, midY + 5);
-                }
-            }
-            
-            draw() {
-    if (!this.dicomData || !this.currentSliceData) return;
-    
-    // Draw the image
-    const imageData = this.ctx.createImageData(
-        this.dicomData.columns,
-        this.dicomData.rows
-    );
-    
-    // Apply window/level to pixel data
-    for(let y = 0; y < this.dicomData.rows; y++) {
-        for(let x = 0; x < this.dicomData.columns; x++) {
-            const huValue = this.getPixelValue(x, y);
-            const pixelValue = Math.max(0, Math.min(255,
-                ((huValue - (this.windowLevel - this.windowWidth/2)) / this.windowWidth) * 255));
-            
-            const index = (y * this.dicomData.columns + x) * 4;
-            imageData.data[index] = pixelValue;
-            imageData.data[index + 1] = pixelValue;
-            imageData.data[index + 2] = pixelValue;
-            imageData.data[index + 3] = 255;
+    handlePointerMove(e) {
+        if (!this.dicomData) return;
+        const p = this.toImage(e);
+        if (this.isDrawing && this.panStart) {
+            const l = this.layout();
+            this.view.x = this.panStart.x + (e.clientX - this.panStart.cx) / l.sx;
+            this.view.y = this.panStart.y + (e.clientY - this.panStart.cy) / l.sy;
+            this.draw();
+        } else if (this.isDrawing && this.currentROI) {
+            this.currentROI.radius = Math.hypot(p.x - this.currentROI.x, p.y - this.currentROI.y);
+            this.draw();
+        } else if (this.isDrawing && this.currentMeasurement) {
+            const q = this.clampToImage(p);
+            this.currentMeasurement.x2 = q.x;
+            this.currentMeasurement.y2 = q.y;
+            this.draw();
         }
+        this.showStatus(p);
     }
-    
-    this.ctx.putImageData(imageData, 0, 0);
-    
-    // Clear any previous ROIs to prevent artifacts
-    this.ctx.globalCompositeOperation = 'source-over';
-    
-    // Draw all completed ROIs
-    this.rois.forEach(roi => {
-        // Draw ROI circle
-        this.ctx.beginPath();
-        this.ctx.strokeStyle = 'red';
-        this.ctx.lineWidth = 2;
-        this.ctx.arc(roi.x, roi.y, roi.radius, 0, 2 * Math.PI);
-        this.ctx.stroke();
-        
-        // Create background for text
-        const textX = roi.x + 10;
-        const textY = roi.y - 30;
-        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        this.ctx.fillRect(textX, textY, 160, 40);
-        
-        // Draw measurements text
-        this.ctx.fillStyle = 'black';
-        this.ctx.font = '12px Arial';
-        this.ctx.fillText(`Mean: ${roi.mean.toFixed(1)} HU`, textX + 5, textY + 15);
-        this.ctx.fillText(`StdDev: ${roi.stdDev.toFixed(1)} HU`, textX + 5, textY + 30);
-    });
-    
-    // Draw current ROI if one is being created
-    if (this.isDrawing && this.currentROI && this.currentTool === 'roi') {
-        this.ctx.beginPath();
-        this.ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
-        this.ctx.lineWidth = 2;
-        this.ctx.arc(this.currentROI.x, this.currentROI.y, this.currentROI.radius, 0, 2 * Math.PI);
-        this.ctx.stroke();
+
+    handlePointerUp() {
+        const roi = this.currentROI, m = this.currentMeasurement;
+        // Ignore stray clicks: only keep marks bigger than a couple of pixels
+        if (roi && roi.radius > 2) this.rois.push(roi);
+        if (m && Math.hypot(m.x2 - m.x1, m.y2 - m.y1) > 2) this.measurements.push({ ...m, slice: this.currentSlice });
+        this.cancelDrag();
     }
-}
+
+    cancelDrag() {
+        this.isDrawing = false;
+        this.currentROI = this.currentMeasurement = this.panStart = null;
+        this.canvas.classList.remove('dragging');
+        this.draw();
+    }
+
+    // ── Drawing ──────────────────────────────────────────────────────────────
+    draw() {
+        if (!this.dicomData || !this.currentSliceData || !this.canvas.clientWidth) return;
+        this.renderSlab();
+        const dpr = window.devicePixelRatio || 1, l = this.layout(), ctx = this.ctx;
+        const w = Math.round(l.W * dpr), h = Math.round(l.H * dpr);
+        if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, l.W, l.H);
+        ctx.imageSmoothingEnabled = this.view.zoom < 4; // show real pixels when zoomed right in
+        ctx.drawImage(this.slab, l.left, l.top, this.dicomData.columns * l.sx, this.dicomData.rows * l.sy);
+
+        for (const roi of [...this.rois, this.currentROI]) if (roi) this.drawROI(roi, l, roi !== this.currentROI);
+        // A measurement belongs to the slice it was made on
+        for (const m of this.measurements) if (m.slice === this.currentSlice) this.drawMeasurement(m, l);
+        if (this.currentMeasurement) this.drawMeasurement(this.currentMeasurement, l);
+    }
+
+    /** Apply window/level, only when the slice or the window has changed. */
+    renderSlab() {
+        const { columns, rows } = this.dicomData, w = this.windowWidth, lv = this.windowLevel, last = this.slabState;
+        if (last && last.data === this.currentSliceData && last.w === w && last.lv === lv) return;
+        this.slabState = { data: this.currentSliceData, w, lv };
+        this.slab.width = columns;
+        this.slab.height = rows;
+        const ctx = this.slab.getContext('2d'), image = ctx.createImageData(columns, rows);
+        for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
+            const grey = Math.max(0, Math.min(255, ((this.getPixelValue(x, y) - (lv - w / 2)) / w) * 255));
+            const i = (y * columns + x) * 4;
+            image.data[i] = image.data[i + 1] = image.data[i + 2] = grey;
+            image.data[i + 3] = 255;
+        }
+        ctx.putImageData(image, 0, 0);
+    }
+
+    /** Text on a light plate, kept inside the frame. */
+    drawTag(lines, x, y, l) {
+        const ctx = this.ctx;
+        ctx.font = '12px Arial';
+        const w = Math.max(...lines.map(t => ctx.measureText(t).width)) + 12, h = lines.length * 15 + 7;
+        x = Math.max(4, Math.min(l.W - w - 4, x));
+        y = Math.max(4, Math.min(l.H - h - 4, y));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = 'black';
+        lines.forEach((t, i) => ctx.fillText(t, x + 6, y + 15 * (i + 1)));
+    }
+
+    drawROI(roi, l, withStats) {
+        const ctx = this.ctx, x = l.left + roi.x * l.sx, y = l.top + roi.y * l.sy;
+        ctx.strokeStyle = 'red';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y, roi.radius * l.sx, roi.radius * l.sy, 0, 0, 2 * Math.PI);
+        ctx.stroke();
+        // Worked out for the slice on screen, so the numbers follow the slice slider
+        const stats = withStats && this.calculateROIStatistics(roi);
+        if (stats) this.drawTag([`Mean: ${stats.mean.toFixed(1)} HU`, `StdDev: ${stats.stdDev.toFixed(1)} HU`], x + 10, y - 30, l);
+    }
+
+    drawMeasurement(m, l) {
+        const ctx = this.ctx, x1 = l.left + m.x1 * l.sx, y1 = l.top + m.y1 * l.sy, x2 = l.left + m.x2 * l.sx, y2 = l.top + m.y2 * l.sy;
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (!len) return;
+        const nx = -(y2 - y1) / len * 6, ny = (x2 - x1) / len * 6;
+        ctx.strokeStyle = '#00ff00';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+        for (const [x, y] of [[x1, y1], [x2, y2]]) { ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + nx, y + ny); }
+        ctx.stroke();
+        this.drawTag([this.measureText(m)], (x1 + x2) / 2 + 10, (y1 + y2) / 2 - 28, l);
+    }
 
             async handleSliceChange(newSlice) {
     const success = await this.loadSlice(newSlice);
     if (success) {
         this.draw();
+        this.showStatus();
     }
 }}
        // Initialize the viewer when the page loads
        window.addEventListener('load', () => {
-            const viewer = new CTViewer();
+            window.ctViewer = new CTViewer();
         });
     </script>
 </body>

@@ -6,6 +6,8 @@
     <title>Electron Extended SSD Calculator | Virtual Source Position</title>
     <meta name="description" content="Calculate electron beam output factors at extended SSDs using virtual source position and effective SSD methods.">
     
+    <link rel="stylesheet" href="../../css/viz.css">
+
     <style>
         :root {
             --bg-primary: #07111f;
@@ -391,9 +393,9 @@
 
         <div class="section">
             <h2>Virtual Source Visualization</h2>
-            <div class="visualization-container">
-                <canvas id="vs-canvas"></canvas>
-            </div>
+            <div id="vs-stage"></div>
+            <div id="vs-panel"></div>
+            <p class="viz-note">Drawn to scale from the fit above. The distance f is the virtual source to the reference surface, which is SSD₀ + d<sub>vs</sub> in this page's formula. Field edges are geometric and ignore scatter in the air gap.</p>
         </div>
 
         <div class="results-container">
@@ -588,7 +590,6 @@
             }
 
             calculateOutput();
-            drawVisualization(virtualSourceDistance);
         }
 
         function calculateOutput() {
@@ -629,128 +630,17 @@
             // Update calculation display
             const calcDisplay = `OF(${treatmentSSD}) = [(${standardSSD} + ${vsDistance.toFixed(1)}) / (${treatmentSSD} + ${vsDistance.toFixed(1)})]² = ${outputFactor.toFixed(3)}`;
             document.getElementById('calculation-display').textContent = calcDisplay;
+            drawVisualization();
         }
 
-        function drawVisualization(vsDistance) {
-            const canvas = document.getElementById('vs-canvas');
-            const ctx = canvas.getContext('2d');
-            
-            // Set canvas size
-            canvas.width = canvas.offsetWidth;
-            canvas.height = canvas.offsetHeight;
-            
-            const width = canvas.width;
-            const height = canvas.height;
-            
-            // Clear canvas
-            ctx.fillStyle = '#1a1a1a';
-            ctx.fillRect(0, 0, width, height);
-            
-            const scale = height / 250; // Scale factor for drawing
-            const centerX = width / 2;
-            
-            // Draw virtual source
-            const vsY = 30;
-            ctx.fillStyle = '#ff5722';
-            ctx.beginPath();
-            ctx.arc(centerX, vsY, 5, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.fillStyle = 'white';
-            ctx.font = '12px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('Virtual Source', centerX, vsY - 10);
-            
-            // Draw beam lines
-            ctx.strokeStyle = 'rgba(255, 87, 34, 0.5)';
-            ctx.lineWidth = 1;
-            const beamWidth = 100;
-            
-            // Standard SSD position
-            const standardY = vsY + vsDistance * scale;
-            ctx.beginPath();
-            ctx.moveTo(centerX, vsY);
-            ctx.lineTo(centerX - beamWidth, standardY);
-            ctx.moveTo(centerX, vsY);
-            ctx.lineTo(centerX + beamWidth, standardY);
-            ctx.stroke();
-            
-            // Standard SSD line
-            ctx.strokeStyle = '#4caf50';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(centerX - beamWidth, standardY);
-            ctx.lineTo(centerX + beamWidth, standardY);
-            ctx.stroke();
-            ctx.fillStyle = '#4caf50';
-            ctx.fillText('Standard SSD (100 cm)', centerX, standardY - 5);
-            
-            // Treatment SSD position
-            const treatmentSSD = parseFloat(document.getElementById('treatment-ssd').value) || 110;
-            const treatmentY = vsY + (vsDistance + treatmentSSD - 100) * scale;
-            
-            ctx.strokeStyle = 'rgba(255, 87, 34, 0.3)';
-            ctx.lineWidth = 1;
-            const treatmentBeamWidth = beamWidth * (vsDistance + treatmentSSD) / (vsDistance + 100);
-            ctx.beginPath();
-            ctx.moveTo(centerX, vsY);
-            ctx.lineTo(centerX - treatmentBeamWidth, treatmentY);
-            ctx.moveTo(centerX, vsY);
-            ctx.lineTo(centerX + treatmentBeamWidth, treatmentY);
-            ctx.stroke();
-            
-            // Treatment SSD line
-            ctx.strokeStyle = '#2196f3';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(centerX - treatmentBeamWidth, treatmentY);
-            ctx.lineTo(centerX + treatmentBeamWidth, treatmentY);
-            ctx.stroke();
-            ctx.fillStyle = '#2196f3';
-            ctx.fillText(`Treatment SSD (${treatmentSSD} cm)`, centerX, treatmentY - 5);
-            
-            // Draw distance annotations
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 1;
-            ctx.setLineDash([5, 5]);
-            
-            // Virtual source distance
-            ctx.beginPath();
-            ctx.moveTo(centerX + beamWidth + 20, vsY);
-            ctx.lineTo(centerX + beamWidth + 20, standardY);
-            ctx.stroke();
-            
-            ctx.fillStyle = 'white';
-            ctx.font = '10px Arial';
-            ctx.save();
-            ctx.translate(centerX + beamWidth + 35, (vsY + standardY) / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText(`d_vs = ${vsDistance.toFixed(1)} cm`, 0, 0);
-            ctx.restore();
-            
-            // Treatment gap
-            ctx.beginPath();
-            ctx.moveTo(centerX - beamWidth - 20, standardY);
-            ctx.lineTo(centerX - beamWidth - 20, treatmentY);
-            ctx.stroke();
-            
-            ctx.save();
-            ctx.translate(centerX - beamWidth - 35, (standardY + treatmentY) / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText(`Gap = ${(treatmentSSD - 100).toFixed(1)} cm`, 0, 0);
-            ctx.restore();
-            
-            ctx.setLineDash([]);
-            
-            // Draw output factor
-            const outputFactor = parseFloat(document.getElementById('output-factor').textContent);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.fillRect(width - 150, height - 50, 140, 40);
-            ctx.fillStyle = 'black';
-            ctx.font = 'bold 14px Arial';
-            ctx.textAlign = 'left';
-            ctx.fillText(`OF = ${outputFactor.toFixed(3)}`, width - 140, height - 25);
+        // Hand the geometry behind the output factor to the 3D view (js/viz/electron3d.js)
+        function drawVisualization() {
+            const value = (id, fallback) => parseFloat(document.getElementById(id).value) || fallback;
+            const ssd0 = value('standard-ssd', 100);
+            const vsDistance = parseFloat(document.getElementById('vs-distance').textContent) || 85.5;
+            const cone = parseFloat(document.getElementById('cone-size').value) || 10;
+            window.vizState = { f: ssd0 + vsDistance, ssd0, gap: value('treatment-ssd', 110) - ssd0, half: cone / 2 };
+            window.dispatchEvent(new Event('vizupdate'));
         }
 
         // Event listeners
@@ -767,6 +657,11 @@
         // Initialize
         normalizeOutputs();
         calculateVirtualSource();
+    </script>
+    <script type="module">
+        import { initElectron } from '../../js/viz/electron3d.js';
+        const update = initElectron({ stageEl: document.getElementById('vs-stage'), panelEl: document.getElementById('vs-panel') });
+        if (update) { update(window.vizState); window.addEventListener('vizupdate', () => update(window.vizState)); }
     </script>
 </body>
 </html>

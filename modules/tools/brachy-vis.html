@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TG-43 Brachytherapy Dose Calculator | Medical Physics Study Guide</title>
 
+    <link rel="stylesheet" href="../../css/viz.css">
+
     <style>
         :root {
             --bg-primary: #07111f;
@@ -279,6 +281,14 @@
                         <div class="legend-color" style="background: #00ffff;"></div>
                         <span class="legend-label">5% isodose</span>
                     </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #0088ff;"></div>
+                        <span class="legend-label">2% isodose</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #5b6bff;"></div>
+                        <span class="legend-label">1% isodose</span>
+                    </div>
                 </div>
                 <div class="button-group">
                     <button onclick="calculator.toggleIsodose()">Toggle Isodose Lines</button>
@@ -383,6 +393,13 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 20px;">
+            <h2>Isodose Surfaces in 3D</h2>
+            <div id="brachy-stage"></div>
+            <div id="brachy-panel"></div>
+            <p class="viz-note">The dose around a line source is symmetric about its axis, so each isodose is a surface of revolution. The dip along the seed axis is the anisotropy function at work. 100% is the dose rate at the reference point (1 cm, 90°). Surfaces are built from the same G, g and F as the calculator above.</p>
         </div>
 
         <div class="info-section">
@@ -573,10 +590,18 @@
                 this.draw();
             }
 
+            // TG-43 polar angle: 0-180° from the source axis
+            foldTheta(theta_deg) {
+                const t = ((theta_deg % 360) + 360) % 360;
+                return t > 180 ? 360 - t : t;
+            }
+
             // Calculate geometry function GL(r, theta) using TG-43U1 formalism
             calculateGeometryFunction(r_cm, theta_deg) {
                 const source = this.sourceData[this.currentSource];
                 const L = source.activeLength; // Active length in cm
+                // The source is symmetric about its axis, so 180-360° mirrors 0-180° (keeps sin θ positive)
+                theta_deg = this.foldTheta(theta_deg);
                 const theta_rad = theta_deg * Math.PI / 180;
 
                 // For very short sources, use point source approximation
@@ -733,8 +758,9 @@
                     const centerX = this.canvas.width / 2;
                     const centerY = this.canvas.height / 2;
                     const scale = Math.min(this.canvas.width, this.canvas.height) / 12; // 1 cm in pixels
-                    this.calcPoint.x = centerX + scale; // 1 cm to the right
-                    this.calcPoint.y = centerY; // at 90 degrees
+                    // The source lies along the x axis, so θ₀ = 90° is straight up
+                    this.calcPoint.x = centerX;
+                    this.calcPoint.y = centerY - scale;
                 }
 
                 const source = this.sourceData[this.currentSource];
@@ -752,8 +778,7 @@
                 const r_cm = Math.sqrt(dx * dx + dy * dy) / scale;
                 let theta_deg = Math.atan2(dy, dx) * 180 / Math.PI;
 
-                // Keep theta in 0-360 range
-                if (theta_deg < 0) theta_deg += 360;
+                theta_deg = this.foldTheta(theta_deg);
 
                 // Calculate TG-43 parameters
                 const G = this.calculateGeometryFunction(r_cm, theta_deg);
@@ -772,6 +797,8 @@
                 document.getElementById('calc-g').textContent = g.toFixed(3);
                 document.getElementById('calc-F').textContent = F.toFixed(3);
                 document.getElementById('calc-dose').textContent = doseRate.toFixed(3) + ' cGy/h';
+                window.vizPoint = [r_cm, theta_deg, doseRate.toFixed(3)];
+                window.dispatchEvent(new Event('vizpoint'));
             }
 
             toggleIsodose() {
@@ -856,22 +883,28 @@
                 for (let i = -5; i <= 5; i += 1) {
                     if (i !== 0) {
                         ctx.fillText(`${i}cm`, centerX + i * scale, centerY + 15);
-                        ctx.fillText(`${-i}cm`, centerX - 20, centerY - i * scale);
+                        ctx.fillText(`${i}cm`, centerX - 20, centerY - i * scale);
                     }
                 }
             }
 
+            // Radius (cm) where the dose rate falls to `percent` of the reference dose rate
+            isodoseRadius(percent, theta) {
+                const G0 = this.calculateGeometryFunction(1.0, 90.0);
+                const target = percent / 100 * this.interpolateRadialDose(1.0) * this.interpolateAnisotropy(1.0, 90.0);
+                // On the axis the line-source formula only holds beyond the source tip, so start the search there
+                const L = this.sourceData[this.currentSource].activeLength;
+                let rMin = Math.max(0.05, L / 2 * Math.abs(Math.cos(theta * Math.PI / 180)) + 0.01), rMax = 12;
+                for (let i = 0; i < 24; i++) {
+                    const r = (rMin + rMax) / 2;
+                    const dose = this.calculateGeometryFunction(r, theta) / G0 * this.interpolateRadialDose(r) * this.interpolateAnisotropy(r, theta);
+                    if (dose > target) rMin = r; else rMax = r;
+                }
+                return (rMin + rMax) / 2;
+            }
+
             drawIsodoseLines(centerX, centerY, scale) {
                 const ctx = this.ctx;
-                const source = this.sourceData[this.currentSource];
-                const Sk = parseFloat(document.getElementById('air-kerma').value);
-                const lambda = source.lambda;
-                const G0 = this.calculateGeometryFunction(1.0, 90.0);
-
-                // Reference dose at (1 cm, 90°)
-                const g0 = this.interpolateRadialDose(1.0);
-                const F0 = this.interpolateAnisotropy(1.0, 90.0);
-                const refDose = Sk * lambda * (1.0) * g0 * F0;
 
                 // Isodose levels as percentage of reference
                 const levels = [
@@ -881,12 +914,10 @@
                     { percent: 10, color: '#88ff00' },
                     { percent: 5, color: '#00ffff' },
                     { percent: 2, color: '#0088ff' },
-                    { percent: 1, color: '#0044ff' }
+                    { percent: 1, color: '#5b6bff' }
                 ];
 
                 levels.forEach(level => {
-                    const targetDose = (level.percent / 100) * refDose;
-
                     ctx.strokeStyle = level.color;
                     ctx.lineWidth = 2;
                     ctx.beginPath();
@@ -897,25 +928,7 @@
                     for (let angle = 0; angle <= 360; angle += 2) {
                         const theta = angle;
 
-                        // Binary search for radius at this angle
-                        let rMin = 0.05;
-                        let rMax = 10.0;
-                        let r = 1.0;
-
-                        for (let iter = 0; iter < 20; iter++) {
-                            r = (rMin + rMax) / 2;
-
-                            const G = this.calculateGeometryFunction(r, theta);
-                            const g = this.interpolateRadialDose(r);
-                            const F = this.interpolateAnisotropy(r, theta);
-                            const dose = Sk * lambda * (G / G0) * g * F;
-
-                            if (dose > targetDose) {
-                                rMin = r;
-                            } else {
-                                rMax = r;
-                            }
-                        }
+                        const r = this.isodoseRadius(level.percent, theta);
 
                         // Convert to canvas coordinates
                         const theta_rad = theta * Math.PI / 180;
@@ -941,7 +954,7 @@
                 const L = source.activeLength * scale; // Convert to pixels
 
                 // Draw seed capsule
-                ctx.fillStyle = '#silver';
+                ctx.fillStyle = '#c0c8d0';
                 ctx.strokeStyle = '#666';
                 ctx.lineWidth = 2;
 
@@ -996,8 +1009,8 @@
                 const ctx = this.ctx;
 
                 // Reference point at (1 cm, 90°)
-                const refX = centerX + scale;
-                const refY = centerY;
+                const refX = centerX;
+                const refY = centerY - scale;
 
                 ctx.strokeStyle = '#ff5722';
                 ctx.fillStyle = 'rgba(255, 87, 34, 0.3)';
@@ -1045,6 +1058,21 @@
         window.addEventListener('DOMContentLoaded', () => {
             calculator = new BrachyCalculator();
         });
+    </script>
+    <script type="module">
+        import { initBrachy } from '../../js/viz/brachy3d.js';
+        const $ = id => document.getElementById(id);
+        const view = initBrachy({ stageEl: $('brachy-stage'), panelEl: $('brachy-panel') });
+        if (view) {
+            const source = () => {
+                const s = calculator.sourceData[calculator.currentSource];
+                view.source({ length: s.activeLength, hdr: calculator.currentSource === 'Ir192', radiusAt: (p, t) => calculator.isodoseRadius(p, t) });
+            };
+            const point = () => window.vizPoint && view.point(...window.vizPoint);
+            const start = () => { source(); point(); $('source-type').addEventListener('change', source); window.addEventListener('vizpoint', point); };
+            // The calculator is created on DOMContentLoaded, just after this module runs
+            document.readyState === 'complete' || window.vizPoint ? start() : window.addEventListener('DOMContentLoaded', start);
+        }
     </script>
 </body>
 </html>

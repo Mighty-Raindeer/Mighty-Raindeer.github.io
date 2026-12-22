@@ -1,0 +1,53 @@
+/* Shared styling for the 3D diagrams (js/viz). Falls back to the site palette when a page has no tokens. */
+.viz-stage {
+    position: relative; overflow: hidden; width: 100%; height: clamp(360px, 62vh, 620px);
+    border: 1px solid var(--border-color, rgba(142, 213, 255, 0.2)); border-radius: 10px;
+    background: radial-gradient(circle at 50% 38%, #14304f 0%, #0a1a2d 58%, #07111f 100%);
+}
+.viz-stage { min-width: 0; contain: size layout; }
+.viz-stage > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; outline: none; }
+.viz-stage canvas:active { cursor: grabbing; }
+.viz-stage canvas:focus-visible { box-shadow: inset 0 0 0 2px #5dd6ff; }
+.viz-unavailable { box-sizing: border-box; display: grid; place-items: center; padding: 2rem; color: #9bb8cd; text-align: center; }
+.viz-labels, .viz-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.viz-leaders line { stroke: rgba(237, 248, 255, 0.35); stroke-width: 1; }
+.viz-label {
+    position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 5px; white-space: nowrap;
+    background: rgba(7, 17, 31, 0.8); border-left: 2px solid var(--c, #5dd6ff); color: #edf8ff;
+    font: 600 11.5px/1.45 system-ui, "Segoe UI", sans-serif;
+}
+.viz-toolbar { position: absolute; right: 10px; top: 10px; display: flex; gap: 5px; }
+.viz-toolbar button {
+    width: 32px; height: 32px; margin: 0; padding: 0; border: 1px solid rgba(142, 213, 255, 0.28); border-radius: 7px;
+    background: rgba(7, 17, 31, 0.78); color: #edf8ff; font: 600 14px/1 system-ui, sans-serif; cursor: pointer;
+}
+.viz-toolbar button:hover { background: #17466b; }
+.viz-panel {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 12px 20px; align-items: end;
+    margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--bg-card, #112a44);
+}
+.viz-field { display: block; min-width: 0; margin: 0; color: #edf8ff; }
+.viz-field-name { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: #b9d1e1; font-size: 0.82rem; }
+.viz-field-name output { color: #edf8ff; font-weight: 650; font-variant-numeric: tabular-nums; }
+.viz-field input[type="range"] { width: 100%; margin: 0; padding: 0; accent-color: #5dd6ff; }
+.viz-choice { display: flex; flex-wrap: wrap; gap: 4px; }
+.viz-choice button, .viz-chip {
+    flex: 1 1 auto; margin: 0; padding: 7px 10px; border: 1px solid rgba(142, 213, 255, 0.25); border-radius: 6px;
+    background: rgba(7, 17, 31, 0.5); color: #d5e8f4; font: 600 0.8rem/1.2 inherit; font-family: inherit; cursor: pointer;
+}
+.viz-choice button:hover, .viz-chip:hover { background: #17466b; color: #fff; }
+.viz-choice button[aria-pressed="true"], .viz-chip[aria-pressed="true"] { background: #5dd6ff; border-color: #5dd6ff; color: #06203a; }
+.viz-choice button:focus-visible, .viz-chip:focus-visible, .viz-toolbar button:focus-visible { outline: 2px solid #9ae8ff; outline-offset: 2px; }
+.viz-check { display: flex; align-items: center; gap: 8px; margin: 0; color: #d5e8f4; font-size: 0.85rem; cursor: pointer; }
+.viz-check input { width: auto; accent-color: #5dd6ff; }
+.viz-readout { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0; padding-top: 10px; border-top: 1px solid rgba(142, 213, 255, 0.16); }
+.viz-readout div { min-width: 96px; }
+.viz-readout dt { color: #9bb8cd; font-size: 0.74rem; }
+.viz-readout dd { margin: 1px 0 0; color: #edf8ff; font-weight: 650; font-variant-numeric: tabular-nums; }
+.viz-note { margin: 10px 2px 0; color: #9bb8cd; font-size: 0.83rem; line-height: 1.5; }
+.viz-plot { display: block; width: 100%; height: 220px; margin-top: 12px; border-radius: 8px; background: #07111f; }
+.viz-card { padding: 14px 16px; border-left: 3px solid #5dd6ff; border-radius: 0 8px 8px 0; background: var(--bg-card, #112a44); }
+.viz-card h3 { margin: 0 0 6px; color: #5dd6ff; font-size: 1rem; }
+.viz-card p { margin: 0; color: #c5dae8; font-size: 0.88rem; line-height: 1.55; }
+.viz-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.viz-chips .viz-chip { flex: 0 1 auto; }

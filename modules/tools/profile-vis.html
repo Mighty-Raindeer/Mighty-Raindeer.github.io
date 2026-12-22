@@ -82,7 +82,7 @@
 
         .toggle-button.active {
             background: var(--accent-primary);
-            color: white;
+            color: #07111f;
             transform: translateY(-1px);
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
         }
@@ -191,6 +191,7 @@
 
             .control-group {
                 min-width: 100%;
+                box-sizing: border-box;
             }
 
             .chart-container {
@@ -213,7 +214,7 @@
             <div class="control-group">
                 <h3>Field Type</h3>
                 <div class="button-grid" id="field-type-toggles">
-                    <button class="toggle-button" data-type="ff">Flattened</button>
+                    <button class="toggle-button active" data-type="ff">Flattened</button>
                     <button class="toggle-button" data-type="fff">FFF</button>
                 </div>
             </div>
@@ -223,7 +224,7 @@
                 <div class="button-grid" id="field-size-toggles">
                     <button class="toggle-button" data-size="2x2">2×2 cm</button>
                     <button class="toggle-button" data-size="5x5">5×5 cm</button>
-                    <button class="toggle-button" data-size="10x10">10×10 cm</button>
+                    <button class="toggle-button active" data-size="10x10">10×10 cm</button>
                     <button class="toggle-button" data-size="20x20">20×20 cm</button>
                     <button class="toggle-button" data-size="40x40">40×40 cm</button>
                 </div>
@@ -234,7 +235,7 @@
                 <div class="button-grid" id="depth-toggles">
                     <button class="toggle-button" data-depth="dmax">dmax</button>
                     <button class="toggle-button" data-depth="5cm">5 cm</button>
-                    <button class="toggle-button" data-depth="10cm">10 cm</button>
+                    <button class="toggle-button active" data-depth="10cm">10 cm</button>
                     <button class="toggle-button" data-depth="20cm">20 cm</button>
                 </div>
             </div>
@@ -339,9 +340,11 @@
       }
 
       // Update the chart with all active profiles
+      let chartRequest = 0;
       async function updateChart() {
+          const request = ++chartRequest; // a newer call wins if two overlap
           try {
-              chart.data.datasets = [];
+              const datasets = [];
               let xMin = Infinity, xMax = -Infinity;
               let yMin = Infinity, yMax = -Infinity;
 
@@ -356,7 +359,7 @@
                       yMax = Math.max(yMax, point.y);
                   });
 
-                  chart.data.datasets.push({
+                  datasets.push({
                       label: profile.label,
                       data: data,
                       borderColor: profile.color,
@@ -365,6 +368,9 @@
                       pointRadius: 0
                   });
               }
+
+              if (request !== chartRequest) return;
+              chart.data.datasets = datasets;
 
               // Set axis ranges with padding
               if (activeProfiles.size > 0) {
@@ -458,6 +464,9 @@
           updateActiveProfilesList();
           colorIndex = 0;
       });
+
+      // Open with the preselected profile (flattened, 10×10 cm, 10 cm deep) on the chart
+      addProfile();
   </script>
   <footer class="disclaimer-footer">
     <div class="disclaimer-content">
@@ -475,14 +484,10 @@
 
 <style>
     .disclaimer-footer {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
+        margin-top: 30px;
         background: var(--bg-secondary);
         border-top: 1px solid var(--border-color);
         padding: 10px 20px;
-        z-index: 1000;
     }
 
     .disclaimer-content {
@@ -510,10 +515,6 @@
         opacity: 0.7;
     }
 
-    /* Adjust main content to account for footer */
-    .container {
-        margin-bottom: 100px; /* Adjust based on footer height */
-    }
 
     @media (max-width: 768px) {
         .disclaimer-footer {

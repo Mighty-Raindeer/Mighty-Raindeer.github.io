@@ -6,6 +6,8 @@
     <title>Winston-Lutz Analysis Calculator | Radiation Isocenter Verification</title>
     <meta name="description" content="Interactive Winston-Lutz test calculator for radiation isocenter verification. Calculate MLC, gantry, collimator, and couch deviations.">
     
+    <link rel="stylesheet" href="../../css/viz.css">
+
     <style>
         :root {
             --bg-primary: #07111f;
@@ -58,6 +60,7 @@
         }
 
         .section {
+            min-width: 0;
             background: var(--bg-secondary);
             padding: 20px;
             border-radius: 8px;
@@ -79,6 +82,7 @@
         .input-group {
             display: flex;
             flex-direction: column;
+            min-width: 0;
         }
 
         label {
@@ -217,6 +221,12 @@
             color: var(--accent-primary);
         }
 
+        .xy-pair input {
+            min-width: 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
         @media (max-width: 768px) {
             .main-grid {
                 grid-template-columns: 1fr;
@@ -228,14 +238,10 @@
         }
 
         .disclaimer-footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
+            margin-top: 30px;
             background: var(--bg-secondary);
             border-top: 1px solid var(--border-color);
             padding: 10px 20px;
-            z-index: 1000;
         }
 
         .disclaimer-content {
@@ -333,6 +339,13 @@
                     <canvas id="wl-canvas"></canvas>
                 </div>
             </div>
+        </div>
+
+        <div class="section" style="margin-bottom: 20px;">
+            <h2>Beam Axes in the Room</h2>
+            <div id="wl-stage"></div>
+            <div id="wl-panel"></div>
+            <p class="viz-note">Each image gives one beam axis, drawn at its measured offset from the BB. The orange sphere is the point closest to all four gantry axes, which is where the BB would need to be. Offsets follow IEC 61217: positive lateral is the collimator X axis, positive longitudinal is toward the gantry. If your imager uses the opposite sign, the picture mirrors. BB drawn at 2 mm diameter; offsets are magnified separately.</p>
         </div>
 
         <div class="results-container">
@@ -525,6 +538,8 @@
 
                 this.updateResults(max2D, mean, gantrySize, collSize, couchSize, isoDiameter);
                 this.draw(points, isoCircle);
+                window.vizState = points;
+                window.dispatchEvent(new Event('vizupdate'));
             }
 
             updateResults(max2D, mean, gantrySize, collSize, couchSize, isoDiameter) {
@@ -557,14 +572,14 @@
 
                 // Auto-scale so all points and the isocenter circle fit, with a sensible floor
                 const isoReach = isoCircle.r + Math.hypot(isoCircle.x, isoCircle.y);
-                const maxExtent = Math.max(1.0, isoReach, ...points.map(p => p.r)) * 1.25;
+                const maxExtent = Math.max(0.25, isoReach, ...points.map(p => p.r)) * 1.25;
                 const margin = 30;
                 const scale = (Math.min(w, h) / 2 - margin) / maxExtent; // px per mm
 
-                // Grid every 0.5 mm
+                // Grid every 0.5 mm, or 0.1 mm when zoomed in
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
                 ctx.lineWidth = 1;
-                const step = 0.5 * scale;
+                const step = (maxExtent > 1.2 ? 0.5 : 0.1) * scale;
                 for (let gx = cx % step; gx < w; gx += step) {
                     ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
                 }
@@ -611,19 +626,24 @@
                     ctx.fill();
                     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
                     ctx.font = '10px Arial';
-                    ctx.fillText(p.label, px + 6, py - 4);
+                    // Push each label away from the cluster centre so neighbours stay readable
+                    const ox = p.x - isoCircle.x, oy = p.y - isoCircle.y, d = Math.hypot(ox, oy) || 1;
+                    ctx.textAlign = ox < 0 ? 'right' : 'left';
+                    ctx.fillText(p.label, px + (ox < 0 ? -7 : 7) + ox / d * 4, py + 3 - oy / d * 9);
+                    ctx.textAlign = 'left';
                 });
 
-                // 1 mm scale bar
+                // Scale bar
+                const bar = maxExtent > 1.2 ? 1 : 0.2;
                 ctx.strokeStyle = 'white';
                 ctx.lineWidth = 2;
                 ctx.beginPath();
                 ctx.moveTo(20, h - 22);
-                ctx.lineTo(20 + scale, h - 22);
+                ctx.lineTo(20 + scale * bar, h - 22);
                 ctx.stroke();
                 ctx.fillStyle = 'white';
                 ctx.font = '11px Arial';
-                ctx.fillText('1 mm', 20, h - 28);
+                ctx.fillText(bar + ' mm', 20, h - 28);
 
                 // Legend
                 let ly = 12;
@@ -643,6 +663,12 @@
         document.addEventListener('DOMContentLoaded', () => {
             new WinstonLutzAnalyzer();
         });
+    </script>
+
+    <script type="module">
+        import { initWL } from '../../js/viz/winstonlutz3d.js';
+        const update = initWL({ stageEl: document.getElementById('wl-stage'), panelEl: document.getElementById('wl-panel') });
+        if (update) { if (window.vizState) update(window.vizState); window.addEventListener('vizupdate', () => update(window.vizState)); }
     </script>
 
     <footer class="disclaimer-footer">
